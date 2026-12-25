@@ -1,0 +1,13 @@
+# Working on k2flat
+
+- Read `README.md` for the memory map and limits. k2lib's 31 KB rules do not apply here.
+- Test on the K2 through `./deploy.sh` (RAM over USB), then `tools/screen.sh` for text
+  and `tools/shot.sh` for graphics. Do not ask for the SD card to be moved.
+- Files that a test needs on the card go there with `../pollinator` (Wi-Fi).
+- Run `tests/run.sh` after changing the library, `k2flat.scm` or the driver.
+- `src/k2file.asm` and `src/fat/*.asm` assemble to the same bytes as k2lib's. Names go to
+  it through `k2_low` in bank 0. After changing `src/fat/k2_write.c`, all of `tests/run.sh`
+  must pass before it touches a real card, then `tests/cardtest.c` on the K2.
+- `src/k2drv.asm` is a changed copy of k2lib's. Its line-interrupt list is still read
+  from bank 0.
+- Never write a local array with one initializer (`{0}`, `""`): Calypsi miscompiles it.

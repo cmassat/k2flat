@@ -1,0 +1,98 @@
+# k2flat
+
+Flat-memory C for the Wildbits / Foenix **F256K2 (Core2x, 65816)**, with the
+[Calypsi](https://github.com/hth313/Calypsi-tool-chains) compiler. It has the same
+calls as k2lib, but every C pointer is a full address: code, variables, SRAM, graphics
+and I/O registers are all reached directly, and the compiler generates 16-bit 65816 code.
+
+```c
+#include <k2.h>
+
+int main(void)
+{
+	init_bitmap();
+	unsigned char * pixels = K2_PTR(K2_BITMAP);
+	pixels[320 * 100ul + 160] = K2_RED;
+
+	char * song = (char *)sram_alloc(200000ul);     // an ordinary pointer
+	K2_REG(0xf0100d) = 255;                         // a register
+	...
+```
+
+## Build and run
+
+Needs 64tass, Python 3 and Calypsi 5.19 (in `../toolchains`, or set `CALYPSI`).
+
+```sh
+./build.sh mygame/main.c mygame/level.c     # build/main.pgz and build/main.map
+./deploy.sh main                            # into the K2's RAM over USB, no SD card
+tools/screen.sh                             # print the K2's text screen here
+tools/shot.sh shot.jpg                      # photograph its monitor
+./deploy.sh --flash                         # then power-cycle: BASIC again
+tests/run.sh                                # all tests, in k2lib's emulator (-O2: only those)
+```
+
+## What is there
+
+| Ported, same names as k2lib | Not yet |
+| --- | --- |
+| Text, `printf`, frame counter | Line interrupt, crowds |
+| Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | Keyboard, mouse, joysticks |
+| Bitmap, palette, off-screen images | MP3, PSG, SID, MIDI, OPL3 |
+| Sprites, tile maps | |
+| SD card: files, folders, writing, pictures | |
+
+`init_native_mode()` and `init_flat_mem()` do nothing: both are on before `main()`.
+
+## SD card
+
+```c
+char * level = (char *)sram_alloc(200000ul);
+if (init_sd() && load_file("LEVEL1.DAT", (far_t)level, 200000ul))
+	...                                     // file_size() bytes at level
+```
+
+FAT32, one file at a time, with the same calls and error numbers as k2lib. A card in a
+real K2 (2026-12-25) read about 230 KB and wrote about 135 KB a second.
+
+`init_sd()` puts a module at `$C000-$DB5B` in bank 0. Programs that do not call it do
+not contain it. `tests/cardtest.c` tests the card in a real K2 and leaves its files alone;
+it needs any `.k2p` picture on it as `K2FLAT.K2P`:
+
+```sh
+python3 ../pollinator/tools/send.py K2_ADDRESS picture.k2p --name K2FLAT.K2P
+```
+
+## Memory
+
+| Address | Use |
+| --- | --- |
+| `$000100-$0001FF` | direct page: Calypsi's registers |
+| `$001000-$001FFF` | stack |
+| `$002000-$003FFF` | driver and font |
+| `$004000-$00BFFF` | startup and driver calls; mostly free |
+| `$00C000-$00DB5B` | SD card module, after `init_sd()` |
+| `$012000-$03FFFF` | **code and constants, 184 KB** |
+| `$040000-$052BFF` | bitmap |
+| `$052C00-$0FFFFF` | `gfx_alloc`, 692 KB |
+| `$100000-$107FFF` | text screen |
+| `$108000-$17FFFF` | **variables and `malloc`, 480 KB** |
+| `$180000-$1FFFFF` | `sram_alloc`, 512 KB |
+
+The map is in `k2flat.scm`. `sram_alloc`'s range is in `src/k2_sram.c`.
+
+## Limits
+
+- One *declared* array is at most 65,535 bytes, and so is one `malloc`. Use
+  `sram_alloc` for more. Calypsi's option to lift this makes `size_t` 32 bits, and its
+  C library is not built that way.
+- `int` is 16 bits: index large blocks with `unsigned long`, and write `320 * 100ul`.
+- **Calypsi bug:** a local array with exactly one initializer, such as
+  `char name[32] = {0};` or `= ""`, gets only its first element set (5.10 and 5.19).
+  `build.sh` refuses it. `{}`, `{0, 0}` and `static` are right.
+- `printf` has no `%f` or `%lld` unless you build with `K2_PRINTF=float`.
+- Code cannot run across a bank boundary. `k2flat.scm` keeps every function inside one
+  bank, and `tools/checkmap.py` checks that.
+- Calypsi's license is for non-commercial use.
+- Not tested: starting a PGZ with data above bank 0 from the K2's own SD card loader.
+  Over USB it works.

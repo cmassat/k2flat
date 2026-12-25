@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+# Build and emulate every test, at -O0 and -O2, in parallel. Uses k2lib's emulator
+# (beside this folder, or $K2LIB).  tests/run.sh -O2 runs only that level.
+cd "$(dirname "$0")/.."
+mkdir -p build/test
+python3 tests/mkbigcode.py 24 >build/test/bigcode-O0.c       # over 64 KB either way
+python3 tests/mkbigcode.py 64 >build/test/bigcode-O2.c
+[ "$(python3 tools/checksrc.py tests/badinit.c 2>&1 | cut -d: -f2 | tr '\n' ' ')" = "6 7 8 " ] ||
+    { echo "[FAIL] checksrc.py"; exit 1; }
+
+one() {     # -O? NAME FRAMES EXPECT [more sources]
+    opt=$1 name=$2 frames=$3 expect=$4; shift 4
+    out=build/test$opt
+    [ -f tests/$name.c ] && src=tests/$name.c || src=examples/$name/$name.c
+    K2_OUT=$PWD/$out ./build.sh $opt $src "$@" >"$out-$name.log" 2>&1 || { cat "$out-$name.log"; return 1; }
+    python3 tests/run_emu.py $out/$name.pgz --quiet --steps 25001 --frames $frames --expect "$expect" --reject 'BAD '
+}
+
+# Card images made by k2lib's scripts: one plain, one with a partition table. What
+# writetest leaves on them is checked with fsck, and after a power cut at every write.
+k2lib=${K2LIB:-../k2lib}
+card=build/card
+python3 $k2lib/tests/mkcard.py $card/plain
+python3 $k2lib/tests/mkcard.py $card/mbr --mbr
+
+emu() { f=$1; shift; python3 tests/run_emu.py "$f" --quiet --reject BAD "$@"; }
+
+reads() {   # -O? CARD [--bad-sector N]
+    opt=$1 c=$card/$2; shift 2
+    set -- "$@" --expect 'missing.xyz: error 5' --expect 'Media: error 5' --expect 'too big: 0 7' \
+        --expect 'not open: 0 8' --expect 'before init: 0 8' --expect 'FILETEST DONE'
+    while read -r line; do
+        case "$*:$line" in *--bad-sector*:k2coremgr*) line='k2coremgr.pgz: error 6' ;; esac
+        set -- "$@" --expect "$line"
+    done <$c/expect.txt
+    emu build/test$opt/filetest.pgz --sd $c/card.img --steps 6001 --frames 6000 "$@"
+}
+
+writes() {  # -O? KIND CARD/IMAGE [options]
+    opt=$1 kind=$2 img=$card/$3; o=build/test$1/$2-$(echo $3 | tr / -); shift 3
+    emu build/test$opt/write$kind.pgz --sd $img --writes $o.bin --steps 25001 --frames 9000 \
+        --expect 'WRITETEST DONE' "$@" && python3 $k2lib/tests/checkcard.py $kind $img $o.bin $o.img || return 1
+    rm -f $o.img
+}
+
+files() {   # -O?: build one after the other, then run them all at once
+    opt=$1 out=build/test$1; mkdir -p $out
+    for kind in test full fails cut; do
+        { echo "#define $(echo $kind | tr a-z A-Z)"; cat tests/writetest.c; } >$out/write$kind.c
+    done
+    for f in tests/filetest.c tests/loadtest.c $out/writetest.c $out/writefull.c $out/writefails.c $out/writecut.c; do
+        K2_OUT=$PWD/$out ./build.sh $opt $f >$out-files.log 2>&1 || { cat $out-files.log; return 1; }
+    done
+    fp= fr=0
+    reads $opt plain & fp="$fp $!"
+    reads $opt mbr & fp="$fp $!"
+    reads $opt plain --bad-sector $(cat $card/plain/bad.txt) & fp="$fp $!"
+    emu $out/filetest.pgz --steps 6001 --frames 6000 --expect 'init_sd failed: error 12' & fp="$fp $!"
+    emu $out/loadtest.pgz --sd $card/plain/images.img --steps 6001 --frames 6000 --expect 'LOADTEST PASSED' & fp="$fp $!"
+    emu $out/loadtest.pgz --sd $card/plain/images.img --steps 6001 --frames 1000 \
+        --bad-sector $(cat $card/plain/image-sector.txt) --expect 'Read error handled' & fp="$fp $!"
+    writes $opt test plain/card.img & fp="$fp $!"
+    writes $opt test mbr/card.img & fp="$fp $!"
+    writes $opt full plain/full.img & fp="$fp $!"
+    writes $opt cut plain/card.img & fp="$fp $!"
+    writes $opt fails plain/card.img --bad-sector "$(cat $card/plain/free.txt)" & fp="$fp $!"
+    for q in $fp; do wait $q || fr=1; done
+    return $fr
+}
+
+pids=
+for opt in ${1:--O0 -O2}; do
+    one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
+    one $opt flattest 1500 'FLATTEST PASSED' build/test/bigcode$opt.c & pids="$pids $!"
+    one $opt sramtest 900 'SRAMTEST PASSED' & pids="$pids $!"
+    one $opt gfxtest 900 'GFXTEST PASSED' & pids="$pids $!"
+    one $opt spritetest 1500 'SPRITETEST PASSED' & pids="$pids $!"
+    one $opt tiletest 1800 'TILETEST PASSED' & pids="$pids $!"
+    files $opt & pids="$pids $!"
+done
+bad=0
+for p in $pids; do wait $p || bad=1; done
+[ $bad = 0 ] && echo "all passed"
+exit $bad
