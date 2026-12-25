@@ -36,10 +36,10 @@ tests/run.sh                                # all tests, in k2lib's emulator (-O
 
 | Ported, same names as k2lib | Not yet |
 | --- | --- |
-| Text, `printf`, frame counter | Line interrupt, crowds |
+| Text, `printf`, frame counter | Crowds |
 | Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | |
 | Bitmap, palette, off-screen images | |
-| Sprites, tile maps | |
+| Sprites, tile maps, line interrupt | |
 | SD card: files, folders, writing, pictures | |
 | Keyboards, mouse, joysticks | |
 | MP3 and WAV, PSG, SID, MIDI, OPL3, VGM songs | |
@@ -86,6 +86,12 @@ in k2lib. `init_mp3()` puts a module at `$0200-$0FFF` in bank 0, and needs `init
 
 Do not write to the OPL3 or MIDI registers with `far_poke`: here it is a single store, and
 several in a row are too fast for those chips. `opl_write` and `midi_send` keep the time.
+
+## Line interrupt
+
+`line_write()`, `line_end()` and `lines_show()`, as in k2lib, but the list and its data can
+be in any bank. Both are read while the screen is drawn, so keep them `static` or in
+`sram_alloc` memory.
 
 ## Memory
 

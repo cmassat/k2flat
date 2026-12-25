@@ -1,7 +1,8 @@
 ; ------------------------------------------------------------------
 ; k2drv -- 65816 driver for flat C programs built with Calypsi (F256K2, Core2x).
 ; From k2lib. Changed here: put_string takes a 24-bit address, and boot clears
-; flat_on, so that a reset with the program still in RAM starts it again.
+; flat_on and the line list, so that a reset with the program still in RAM starts it
+; again. The line interrupt takes its list, and the data in it, from any bank.
 ;
 ; Assembled on its own, loaded at $2000, called through the jump table below
 ; by src/glue.s.
@@ -18,6 +19,8 @@
         .autsiz
 
 ARG     = $e0
+lptr    = $d8                   ; (3) next entry of the line list; the interrupt's own
+ldata   = $db                   ; (3) and its data
 C_START = $4000                 ; src/glue.s, see k2flat.scm
 
 MMU_MEM_CTRL     = $0000
@@ -110,6 +113,12 @@ boot
         ldx #$ff
         txs
         stz flat_on
+        stz line_next
+        stz line_next + 1
+        stz line_next + 2
+        stz lptr
+        stz lptr + 1
+        stz lptr + 2
         jsr C_START
 halt
         bra halt                ; not wai: interrupts may never be on
@@ -238,23 +247,27 @@ irq
         bne +
         inc frames + 1
 +       #all16
-        ldx line_next           ; a new list starts with a frame
-        stx line_at
+        lda line_next           ; a new list starts with a frame
+        sta lptr
+        lda line_next + 1
+        sta lptr + 1
+        ora lptr
         beq _off
-        lda @w 0,x
+        lda [lptr]
         beq _write
         bpl _arm                ; always still to come
         bra _off
 _line   beq _out
         #all16
-        ldx line_at
+        lda lptr
+        ora lptr + 1
         beq _off
-        lda @w 0,x
+        lda [lptr]
         bpl _write              ; its line has come: no need to ask the beam
         bra _off
 
-; X = next entry. Do it now if the beam is there, or is about to be.
-_check  lda @w 0,x
+; The next entry. Do it now if the beam is there, or is about to be.
+_check  lda [lptr]
         bmi _off
         beq _write              ; row 0 is at once, in the vertical blank
 _beam   lda RAST_ROW
@@ -263,9 +276,9 @@ _beam   lda RAST_ROW
         sec
         sbc #RAST_TOP - 1       ; the row after this one
         sec
-        sbc @w 0,x
+        sbc [lptr]
         bpl _write
-        lda @w 0,x
+        lda [lptr]
 _arm    sta LINT_ROW
         sep #$20
         lda #1
@@ -284,49 +297,79 @@ _out    #all8
         pla
         rti
 
-; Entry: row (2; negative ends the list), register in bank $F0 (2), data in
-; bank 0 (2), length (1), sprite half (1; 0 or $40).
+; Entry, 10 bytes: row (2; negative ends the list), register in bank $F0 (2), data
+; (3, and 1 not used), length (1), sprite half (1; 0 or $40).
 ; Last byte first: a sprite then gets its new Y before anything else. The other
 ; way, VICKY may draw a line of it with the new size in the old place (seen on a K2).
-_write  txa
-        clc
-        adc #8
-        sta line_at
+_write  ldy #8
+        lda [lptr],y
+        sta line_len
         sep #$20
         .as
         lda MMU_IO_CTRL
         and #$bf
-        ora @w 7,x
+        ora line_len + 1
         sta MMU_IO_CTRL
+        ldy #6
+        lda [lptr],y
+        sta ldata + 2
+        sta _move + 2           ; the bank that mvp reads
         rep #$20
         .al
-        lda @w 6,x
+        lda line_len
         and #$00ff
         dec a
+        sta line_len
+        ldy #2
+        clc
+        adc [lptr],y
         pha
+        ldy #4
+        lda [lptr],y
+        sta ldata
         clc
-        adc @w 2,x
-        tay
-        lda 1,s
-        clc
-        adc @w 4,x
+        adc line_len
+        bcs _apart
         tax
-        pla
-        mvp #0, #`INT_PENDING0
+        ply
+        lda line_len
+_move   mvp #0, #`INT_PENDING0
         phk
         plb                     ; mvp left DBR at the I/O bank
-        ldx line_at
-        bra _check
-stray   rti
-
-; ARG+0 list for the next frame on (2), or 0 for none
-set_lines
+_next   lda lptr
+        clc
+        adc #10
+        sta lptr
+        bcc +
+        sep #$20
+        inc lptr + 2
         rep #$20
-        .al
-        lda ARG+0
-        sta line_next
++       jmp _check
+_apart  plx                     ; the data goes on in the next bank: mvp cannot
+        ldy line_len
         sep #$20
         .as
+-       lda [ldata],y
+        sta @l INT_PENDING0 & $ff0000,x
+        dex
+        dey
+        bpl -
+        rep #$20
+        .al
+        bra _next
+stray   rti
+
+; ARG+0 far address (3) of the list for the next frame on, or 0 for none
+set_lines
+        php
+        sei                     ; all three bytes, or none
+        lda ARG+0
+        sta line_next
+        lda ARG+1
+        sta line_next + 1
+        lda ARG+2
+        sta line_next + 2
+        plp
         rts
 
 ; ------------------------------------------------------------------
@@ -763,8 +806,8 @@ _length .byte 0, 0, 0, 1, 2, 2, 0, 0, 0, 0, 2, 2, 3, 3, 4, 4
 ; ------------------------------------------------------------------
 flat_on .byte 0
 frames  .word 0
-line_next .word 0               ; list for the next frame, 0: none
-line_at .word 0                 ; next entry in this frame
+line_next .long 0               ; list for the next frame, 0: none
+line_len .word 0
 pos_x   .word 0
 pos_y   .word 0
 cell    .word 0                 ; character, attribute (always 0)

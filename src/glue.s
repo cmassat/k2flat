@@ -39,6 +39,7 @@ drv           .macro  name, entry
               drv     drv_frames, 0x202a
               drv     drv_wait, 0x202d
               drv     drv_move, 0x2036
+              drv     drv_lines, 0x2039
 
 ; The SD card module, at $C000 after init_sd()
               drv     sd_start, 0xc000

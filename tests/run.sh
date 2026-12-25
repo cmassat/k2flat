@@ -106,14 +106,15 @@ inputs() {  # -O?
     return $ir
 }
 
-# Sound: what reaches each chip, checked against the song by the emulator.
+# Sound, and the line interrupt beside it: what reaches each chip, checked against the song by the emulator.
 sounds() {  # -O?
     opt=$1 out=build/test$1-sound c=$card/plain; mkdir -p $out
     { echo '#define PLAY_FRAMES 60'; cat tests/mp3stop.c; } >$out/mp3stop.c
     { echo '#define SONG "TUNE.BLOB"'; cat examples/midi/midi.c; } >$out/midi.c
     sp= sr=0
     for f in $out/mp3stop.c $out/midi.c tests/opltest.c tests/psgtest.c examples/mp3/mp3.c examples/sid/sid.c \
-        examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c; do
+        examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c \
+        tests/linetest.c tests/linemp3.c; do
         o=$out/$(basename $f .c); mkdir -p $o     # its own folder, to build at the same time
         { K2_OUT=$PWD/$o ./build.sh $opt $f >$o.log 2>&1 || { cat $o.log; false; }; } & sp="$sp $!"
     done
@@ -124,6 +125,8 @@ sounds() {  # -O?
     play mp3 --sd $c/card.img --frames 400 --sound $c/K2TEST.MP3 --expect FINISHED
     play mp3stop --sd $c/card.img --steps 9001 --frames 3000 --expect 'MP3STOP DONE'
     play midi --frames 1700 --sd $c/card.img --midi $c/TUNE.BLOB --expect 'PLAYING TUNE.BLOB' --expect 'DONE AFTER'
+    play linetest --steps 50001 --frames 600 --expect 'LINETEST PASSED'
+    play linemp3 --sd $c/card.img --frames 400 --sound $c/K2TEST.MP3 --expect 'mp3 error 0' --expect 'LINEMP3 DONE'
     play sid --frames 900 --expect 'SID DONE' --io 140e=3f --io 140f=2d --io 1412=40 \
         --io 1504=20 --io 1418=0f --io 1518=0f
     play psgtest --frames 700 --expect 'PSGTEST DONE' \

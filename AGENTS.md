@@ -15,3 +15,8 @@
   for the OPL3 and the MIDI synth, and the emulator does not notice.
 - `deploy.sh` loads through `tools/upload.py`, one debug session. Any other FoenixMgr command
   that ends in a reset (`--dump` without `--stop`, `--boot`) starts the program in RAM again.
+- Do not check a struct's size or offsets with `_Static_assert`: Calypsi 5.19 works them out
+  there as if members were aligned to 4 bytes, but its code packs them. Check at run time,
+  as `tests/linetest.c` does.
+- The line interrupt owns `$D8-$DD` in bank 0. `$E0-$E7` are driver arguments, `$E8-$FC`
+  the SD card and MP3 modules'.
