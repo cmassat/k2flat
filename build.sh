@@ -30,9 +30,10 @@ for part in file mp3; do     # the two sections of one source, for $C000 and $02
 done
 cp "$root/src/k2filebin.s" "$root/src/k2mp3bin.s" "$obj/"
 as65816 $model -o "$obj/glue.o" "$root/src/glue.s"
+as65816 $model -o "$obj/crowd.o" "$root/src/crowd.s"
 as65816 $model -o "$obj/k2filebin.o" "$obj/k2filebin.s"
 as65816 $model -o "$obj/k2mp3bin.o" "$obj/k2mp3bin.s"
-objects="$obj/glue.o $obj/k2filebin.o $obj/k2mp3bin.o" pids= n=0
+objects="$obj/glue.o $obj/crowd.o $obj/k2filebin.o $obj/k2mp3bin.o" pids= n=0
 for f in "$@" "$root"/src/*.c "$root"/src/*/*.c; do     # all at once
     n=$((n + 1)); o=$obj/$n-$(basename "$f" .c).o
     rm -f "$o"; cc "$f" "$o" & pids="$pids $!"

@@ -21,6 +21,8 @@ static unsigned long depth(unsigned n)      { return n ? n + depth(n - 1) : 0; }
 static int twice(int x)                     { return 2 * x; }
 static int negate(int x)                    { return -x; }
 
+static __near char near_data[1000];
+
 int main(void)
 {
 	init_text();
@@ -31,7 +33,13 @@ int main(void)
 	{
 		one[i] = i; two[i] = i >> 8; three[i] = ~i;
 	}
-	bool	ok = true;
+	bool	ok = !near_data[0] && !near_data[999];
+	for (unsigned i = 0; i < 1000; i++)
+		near_data[i] = i ^ 0x5a;
+	for (unsigned i = 0; i < 1000; i++)     // where the linker says it is, not elsewhere
+		ok = ok && far_peek((far_t)near_data + i) == (char)(i ^ 0x5a);
+	check("near data", ok);
+	ok = true;
 	for (unsigned i = 0; i < 60000u; i += 7)
 		ok = ok && one[i] == (char)i && two[i] == (char)(i >> 8) && three[i] == (char)~i;
 	check("three 60000-byte arrays", ok);

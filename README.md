@@ -34,12 +34,12 @@ tests/run.sh                                # all tests, in k2lib's emulator (-O
 
 ## What is there
 
-| Ported, same names as k2lib | Not yet |
+| Ported, same names as k2lib | |
 | --- | --- |
-| Text, `printf`, frame counter | Crowds |
+| Text, `printf`, frame counter | |
 | Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | |
 | Bitmap, palette, off-screen images | |
-| Sprites, tile maps, line interrupt | |
+| Sprites, crowds, tile maps, line interrupt | |
 | SD card: files, folders, writing, pictures | |
 | Keyboards, mouse, joysticks | |
 | MP3 and WAV, PSG, SID, MIDI, OPL3, VGM songs | |
@@ -107,7 +107,8 @@ be in any bank. Both are read while the screen is drawn, so keep them `static` o
 | `$040000-$052BFF` | bitmap |
 | `$052C00-$0FFFFF` | `gfx_alloc`, 692 KB |
 | `$100000-$107FFF` | text screen |
-| `$108000-$17FFFF` | **variables and `malloc`, 480 KB** |
+| `$108000-$10AFFF` | `__near` data: crowds, and your own (see `AGENTS.md`) |
+| `$10B000-$17FFFF` | **variables and `malloc`, 468 KB** |
 | `$180000-$1FFFFF` | `sram_alloc`, 512 KB |
 
 The map is in `k2flat.scm`. `sram_alloc`'s range is in `src/k2_sram.c`.
