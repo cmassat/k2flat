@@ -126,5 +126,5 @@ The map is in `k2flat.scm`. `sram_alloc`'s range is in `src/k2_sram.c`.
 - Code cannot run across a bank boundary. `k2flat.scm` keeps every function inside one
   bank, and `tools/checkmap.py` checks that.
 - Calypsi's license is for non-commercial use.
-- Not tested: starting a PGZ with data above bank 0 from the K2's own SD card loader.
-  Over USB it works.
+- Programs also start from the SD card, from SuperBASIC: `/- name.pgz`. Tested on a K2 with
+  a 174 KB program in three banks.
