@@ -37,11 +37,12 @@ tests/run.sh                                # all tests, in k2lib's emulator (-O
 | Ported, same names as k2lib | Not yet |
 | --- | --- |
 | Text, `printf`, frame counter | Line interrupt, crowds |
-| Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | MP3, PSG, SID, MIDI, OPL3 |
+| Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | |
 | Bitmap, palette, off-screen images | |
 | Sprites, tile maps | |
 | SD card: files, folders, writing, pictures | |
 | Keyboards, mouse, joysticks | |
+| MP3 and WAV, PSG, SID, MIDI, OPL3, VGM songs | |
 
 `init_native_mode()` and `init_flat_mem()` do nothing: both are on before `main()`.
 
@@ -78,6 +79,14 @@ tools/keys.py text 'hello'      # as the built-in keyboard; "all" presses every 
 tools/keys.py ps2 1c f0 1c      # bytes from a PS/2 keyboard: A, pressed and let go
 ```
 
+## Sound
+
+The same calls as k2lib, from `init_mp3()` to `vgm_play()`; songs are made with the tools
+in k2lib. `init_mp3()` puts a module at `$0200-$0FFF` in bank 0, and needs `init_sd()`.
+
+Do not write to the OPL3 or MIDI registers with `far_poke`: here it is a single store, and
+several in a row are too fast for those chips. `opl_write` and `midi_send` keep the time.
+
 ## Memory
 
 | Address | Use |
@@ -87,6 +96,7 @@ tools/keys.py ps2 1c f0 1c      # bytes from a PS/2 keyboard: A, pressed and let
 | `$002000-$003FFF` | driver and font |
 | `$004000-$00BFFF` | startup and driver calls; mostly free |
 | `$00C000-$00DB5B` | SD card module, after `init_sd()` |
+| `$000200-$000FFF` | MP3 module, after `init_mp3()` |
 | `$012000-$03FFFF` | **code and constants, 184 KB** |
 | `$040000-$052BFF` | bitmap |
 | `$052C00-$0FFFFF` | `gfx_alloc`, 692 KB |

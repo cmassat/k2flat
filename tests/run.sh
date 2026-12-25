@@ -106,6 +106,54 @@ inputs() {  # -O?
     return $ir
 }
 
+# Sound: what reaches each chip, checked against the song by the emulator.
+sounds() {  # -O?
+    opt=$1 out=build/test$1-sound c=$card/plain; mkdir -p $out
+    { echo '#define PLAY_FRAMES 60'; cat tests/mp3stop.c; } >$out/mp3stop.c
+    { echo '#define SONG "TUNE.BLOB"'; cat examples/midi/midi.c; } >$out/midi.c
+    sp= sr=0
+    for f in $out/mp3stop.c $out/midi.c tests/opltest.c tests/psgtest.c examples/mp3/mp3.c examples/sid/sid.c \
+        examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c; do
+        o=$out/$(basename $f .c); mkdir -p $o     # its own folder, to build at the same time
+        { K2_OUT=$PWD/$o ./build.sh $opt $f >$o.log 2>&1 || { cat $o.log; false; }; } & sp="$sp $!"
+    done
+    for q in $sp; do wait $q || sr=1; done
+    [ $sr = 0 ] || return 1
+    sp=
+    play() { p=$1; shift; emu $out/$p/$p.pgz --steps 25001 "$@" & sp="$sp $!"; }
+    play mp3 --sd $c/card.img --frames 400 --sound $c/K2TEST.MP3 --expect FINISHED
+    play mp3stop --sd $c/card.img --steps 9001 --frames 3000 --expect 'MP3STOP DONE'
+    play midi --frames 1700 --sd $c/card.img --midi $c/TUNE.BLOB --expect 'PLAYING TUNE.BLOB' --expect 'DONE AFTER'
+    play sid --frames 900 --expect 'SID DONE' --io 140e=3f --io 140f=2d --io 1412=40 \
+        --io 1504=20 --io 1418=0f --io 1518=0f
+    play psgtest --frames 700 --expect 'PSGTEST DONE' \
+        --psg 440@30,660@30,880@30,1760@30,988@4,1319@6,1319@6,1319@6,1319@6,988@4
+    play opltest --frames 900 --sd $c/card.img --vgm $c/TEST.VGM --expect 'OPLTEST DONE' \
+        --opl 0a0=44 --opl 0b0=32 --opl 0a4=b3 --opl 0b4=2e --opl 1a0=93 --opl 1b0=36 --opl 1a1=44 --opl 1b1=12 \
+        --opl 0a1=ff --opl 0b1=3f --opl 105=01 --opl 046=3f --opl 146=3f
+    play opl --frames 2200 --sd $c/card.img --vgm $c/SONG.VGM --expect 'SONG FINISHED' --expect 'OPL DONE'
+    play vgm --steps 9001 --frames 6500 --sd $c/card.img --vgm $c/PRELUDE.VGM --input 60:key:56:1,63:key:56:0 \
+        --expect FINISHED --voices 0-17
+    play vgm --frames 700 --sd $c/card.img --input 60:key:59:1,63:key:59:0 --reject LOADING --voices 0-8
+    play vgm --frames 700 --sd $c/card.img --input 60:key:8:1,63:key:8:0 --reject LOADING --voices 9-17
+    play piano --frames 300 --mouse 0 --psg 262@10,277@10 \
+        --input 200:mouse:25:1,200:mouse:0:1,200:mouse:0:1,210:mouse:9:1,210:mouse:16:1,210:mouse:0:1,220:mouse:8:1,220:mouse:0:1,220:mouse:0:1,240:key:63:1
+    play music --frames 300 --input 30:key:60:1,33:key:60:0 --expect 'ALL 3 TONE VOICES' \
+        --psg 262@18,294@18,330@18,349@18,392@18,440@18,494@18,523@18
+    play music --frames 120 --expect SAW --expect 'SPEAKER  RIGHT' --io 1500=fd --io 1501=11 --io 1504=21 --io 1401=00 \
+        --input 30:key:5:1,33:key:5:0,40:key:65:1,43:key:65:0,50:key:54:1,53:key:54:0,60:key:54:1,63:key:54:0,80:key:12:1
+    play music --frames 400 --sd $c/card.img --sound $c/SONG.WAV --rate 44100 \
+        --input 30:key:3:1,33:key:3:0,40:key:59:1,43:key:59:0 --expect 'SONG FINISHED'
+    play music --frames 1100 --sd $c/card.img --midi $c/TUNE.BLOB \
+        --input 30:key:3:1,33:key:3:0,40:key:8:1,43:key:8:0 --expect 'SONG FINISHED'
+    play music --frames 500 --sd $c/card.img --expect 'NOT ON THE CARD: SONG.MP3' \
+        --input 30:key:3:1,33:key:3:0,40:key:56:1,43:key:56:0
+    play game --frames 500 --sd $c/card.img --sound $c/K2TEST.MP3 \
+        --expect 'TIME UP' --expect 'MUSIC: YES' --expect 'WORST: 1'
+    for q in $sp; do wait $q || sr=1; done
+    return $sr
+}
+
 pids=
 for opt in ${1:--O0 -O2}; do
     one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
@@ -116,6 +164,7 @@ for opt in ${1:--O0 -O2}; do
     one $opt tiletest 1800 'TILETEST PASSED' & pids="$pids $!"
     files $opt & pids="$pids $!"
     inputs $opt & pids="$pids $!"
+    sounds $opt & pids="$pids $!"
 done
 bad=0
 for p in $pids; do wait $p || bad=1; done

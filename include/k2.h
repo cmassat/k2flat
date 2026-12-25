@@ -16,11 +16,11 @@ typedef unsigned long far_t;        // an address as a number, as in k2lib
 #define K2_PTR(at)		((unsigned char *)(far_t)(at))
 #define K2_REG(at)		(*(volatile unsigned char *)(far_t)(at))    // $F0xxxx
 
-enum K2Color
+typedef enum K2Color
 {
 	K2_BLACK, K2_CYAN, K2_ORANGE, K2_WHITE, K2_RED,
 	K2_GREEN, K2_YELLOW, K2_BLUE, K2_GREY, K2_NAVY
-};
+} K2Color;
 
 // Native mode and flat memory are on before main(). These two are here for
 // programs written for k2lib, and do nothing.
@@ -132,7 +132,7 @@ void tilemap_scroll(char map, int x, int y);
 
 // SD card files: FAT32, one file at a time, in the current folder.
 // Long names work, up to 52 characters; case is ignored.
-enum K2FileError
+typedef enum K2FileError
 {
 	K2_FILE_OK,
 	K2_FILE_NO_CARD_DATA,       // sector 0 could not be read
@@ -150,7 +150,7 @@ enum K2FileError
 	K2_FILE_BUSY,               // finish_file() must come first
 	K2_FILE_NO_MEMORY,          // no SRAM block for the image
 	K2_FILE_CARD = 0x10         // plus the step (1-9) the card stopped at
-};
+} K2FileError;
 
 bool init_sd(void);                 // copies the file module to $C000 in bank 0
 bool open_file(const char * name);  // closes the file already open, if any
@@ -173,10 +173,10 @@ typedef struct K2DirEntry           // 64 bytes
 	unsigned long	size, cluster;
 } K2DirEntry;
 
-enum K2DirAttr
+typedef enum K2DirAttr
 {
 	K2_DIR_READ_ONLY = 0x01, K2_DIR_HIDDEN = 0x02, K2_DIR_SYSTEM = 0x04, K2_DIR_FOLDER = 0x10
-};
+} K2DirAttr;
 
 bool change_dir(const char * path); // "MUSIC", "..", "/", "/MUSIC/LOUD". Fails: stays
 // The current folder's entries, as K2DirEntry, to flat RAM. Returns how many; for 0,
@@ -202,18 +202,18 @@ void input_update(void);
 // Next key typed, or 0: ASCII with Shift, Caps Lock and Ctrl applied (Ctrl-A
 // is 1), or one of these. Keys do not repeat; use key_down() for that.
 char key_get(void);
-enum K2KeyCode
+typedef enum K2KeyCode
 {
 	K2_CH_BACKSPACE = 8, K2_CH_TAB = 9, K2_CH_RETURN = 13, K2_CH_STOP = 27,
 	K2_CH_DELETE = 127,
 	K2_CH_UP = 0x80, K2_CH_DOWN, K2_CH_LEFT, K2_CH_RIGHT, K2_CH_HOME,
 	K2_CH_F1, K2_CH_F2, K2_CH_F3, K2_CH_F4,     // even ones with Shift
 	K2_CH_F5, K2_CH_F6, K2_CH_F7, K2_CH_F8
-};
+} K2KeyCode;
 
 // Is a key held right now? For games. Several can be held at once.
 bool key_down(char key);
-enum K2Key
+typedef enum K2Key
 {
 	K2_KEY_DELETE, K2_KEY_RETURN, K2_KEY_LEFT, K2_KEY_F7,
 	K2_KEY_F1, K2_KEY_F3, K2_KEY_F5, K2_KEY_UP,
@@ -236,15 +236,15 @@ enum K2Key
 	K2_KEY_BACKSLASH, K2_KEY_GRAVE,
 	K2_KEY_F2, K2_KEY_F4, K2_KEY_F6, K2_KEY_F8,
 	K2_KEY_COUNT
-};
+} K2Key;
 
 // Joystick port 0 or 1 as of the last input_update(); a set bit is pressed.
 char joy_state(char port);
-enum K2Joy
+typedef enum K2Joy
 {
 	K2_JOY_UP = 1, K2_JOY_DOWN = 2, K2_JOY_LEFT = 4, K2_JOY_RIGHT = 8,
 	K2_JOY_BUTTON0 = 16, K2_JOY_BUTTON1 = 32, K2_JOY_BUTTON2 = 64
-};
+} K2Joy;
 
 // PS/2 mouse, alone or on a Y cable with a PS/2 keyboard. Needs init_input() and
 // input_update() once per frame, which also moves the pointer. Positions are in
@@ -256,10 +256,87 @@ int mouse_x(void);
 int mouse_y(void);
 bool mouse_down(char button);       // held
 bool mouse_clicked(char button);    // pressed since the input_update() before
-enum K2Mouse
+typedef enum K2Mouse
 {
 	K2_MOUSE_LEFT = 1, K2_MOUSE_RIGHT = 2, K2_MOUSE_MIDDLE = 4
-};
+} K2Mouse;
+
+// MP3 and WAV playback from the SD card through the VS1053b. Call
+// mp3_update() at least every 4 frames (15 times a second), or playback falls
+// behind. WAV: 16-bit, at most 22,050 Hz stereo; CD quality is too fast for the
+// 6 MHz core. Playing uses the one open file: open_file() or load_file() ends it.
+bool init_mp3(void);                // needs init_sd(); module goes to $0200 in bank 0
+bool stream_mp3(const char * name); // start; false: see file_error, mp3_error
+bool mp3_update(void);              // true until the end of the file
+void stop_mp3(void);
+// 0 none, 1 codec, 2 chip busy, 3 FIFO stayed full, 4 FIFO stuck, 5 card read
+char mp3_error(void);
+
+// PSG sound: voices 0 to 2 are tones, voice 3 is noise. Works alongside MP3.
+typedef struct K2Note
+{
+	unsigned	hz;                 // 110 and up; for noise 0-7, 4 to 6 are hiss
+	char		volume;             // 0 silent to 15
+	char		frames;             // 0 ends the list
+} K2Note;
+
+void init_psg(void);                // all voices silent
+void psg_tone(char voice, unsigned hz, char volume);    // until changed
+void psg_play(char voice, const K2Note * notes);        // the list must stay in memory
+void psg_update(void);              // once per frame, plays the lists
+
+// SAM2695 General MIDI synth. Channels are 0 to 15; 9 is always drums. Notes and
+// velocities are 0 to 127, middle C is 60. Works alongside MP3 and PSG.
+
+void init_midi(void);               // all quiet, every channel a piano
+void midi_instrument(char channel, char program);   // 0 piano, 40 violin, 56 trumpet...
+void midi_note(char channel, char note, char velocity);     // velocity 0 ends the note
+void midi_control(char channel, char control, char value);  // 7 volume, 10 pan
+void midi_send(char b);             // one raw MIDI byte
+
+// Songs made from .mid files by tools/smf2blob.py and loaded to flat RAM.
+bool midi_play(far_t song, unsigned long size);     // false if it is not a song
+bool midi_update(void);             // once per frame; false when the song has ended
+void midi_stop(void);
+
+// Two SIDs: voices 0 to 2 are the left one, 3 to 5 the right one. Works alongside
+// MP3, PSG and MIDI.
+typedef enum K2Wave
+{
+	K2_TRIANGLE = 0x10, K2_SAW = 0x20, K2_PULSE = 0x40, K2_NOISE = 0x80
+} K2Wave;
+
+void init_sid(void);                // silent, full volume, no filter
+// Attack, decay and release are speeds, sustain is a level; all 0 to 15.
+void sid_voice(char voice, K2Wave wave, char attack, char decay, char sustain, char release);
+void sid_pulse(char voice, unsigned width);     // 0 to 4095; init_sid sets 2048, square
+void sid_note(char voice, unsigned hz);         // start, up to 3700 Hz
+void sid_pitch(char voice, unsigned hz);        // change it without starting again
+void sid_release(char voice);                   // let it fade
+void sid_write(char chip, char reg, char value);    // any register, chip 0 or 1
+
+// YMF262 (OPL3) FM synth: 18 voices, 0 to 17. Works alongside all of the above.
+// A voice is two operators: the modulator bends the carrier, which is what you
+// hear. Each has five register values, in the usual order of AdLib instruments:
+typedef struct K2OplVoice
+{
+	char	modulator[5];           // $20 multiplier, $40 level, $60 attack and
+	char	carrier[5];             // decay, $80 sustain and release, $E0 waveform
+	char	feedback;               // $C0
+} K2OplVoice;
+
+void init_opl(void);                // all quiet, every voice a simple piano
+void opl_voice(char voice, const K2OplVoice * sound);
+void opl_note(char voice, unsigned hz);     // start, up to 6200 Hz
+void opl_pitch(char voice, unsigned hz);    // change it without starting again
+void opl_release(char voice);               // let it fade
+void opl_write(unsigned reg, char value);   // any register, 0 to $1FF
+
+// VGM songs for the OPL2 or OPL3, loaded to flat RAM. Needs init_opl(). The song has
+// the whole chip: leave the opl_ calls alone until it ends, then set voices again.
+bool vgm_play(far_t song, unsigned long size, bool loop);   // false if it is not one
+bool vgm_update(void);              // once per frame; false when the song has ended
+void vgm_stop(void);
 
 // Restart the K2, for leaving a program. Does not return.
 void k2_reset(void);

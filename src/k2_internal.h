@@ -43,4 +43,9 @@ extern int	k2_mouse_x, k2_mouse_y;
 extern char	k2_mouse_now, k2_mouse_new, k2_mouse_channel;
 void k2_mouse_place(int x, int y);
 
+// k2.c, for sound. The OPL3 needs 2.2 us between writes and the MIDI synth 3.5; an inline
+// far_poke is quicker than that, so every write to a sound chip is a driver call.
+void k2_chip_write(far_t at, char value);
+void k2_codec_open(void);           // hear every sound source
+
 #endif

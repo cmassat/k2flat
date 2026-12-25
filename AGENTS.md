@@ -11,3 +11,5 @@
 - `src/k2drv.asm` is a changed copy of k2lib's. Its line-interrupt list is still read
   from bank 0.
 - Never write a local array with one initializer (`{0}`, `""`): Calypsi miscompiles it.
+- Every write to a sound chip goes through `k2_chip_write`: an inline `far_poke` is too fast
+  for the OPL3 and the MIDI synth, and the emulator does not notice.

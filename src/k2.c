@@ -88,6 +88,26 @@ unsigned frame_count(void)
 	return ARG16(0);
 }
 
+void drv_poke(void);
+
+void k2_chip_write(far_t at, char value)
+{
+	arg_far(0, at);
+	ARG8(3) = value;
+	drv_poke();
+}
+
+#define CODEC		0xf01620ul
+
+void k2_codec_open(void)
+{
+	far_poke(CODEC, 0x1f);
+	far_poke(CODEC + 1, 0x2a);
+	far_poke(CODEC + 2, 1);
+	for (unsigned i = 0; i < 2000 && (far_peek(CODEC + 2) & 1); i++)
+		;
+}
+
 void k2_reset(void)
 {
 	far_poke(VKY_MEMTEXT, 0);       // these two outlive a reset

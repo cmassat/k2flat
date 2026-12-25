@@ -51,6 +51,15 @@ drv           .macro  name, entry
               drv     sector_write, 0xc015
               drv     folder_list, 0xc018
 
+; The MP3 module, at $0200 after init_mp3()
+              drv     mp3_call_init, 0x0200
+              drv     mp3_call_start, 0x0203
+              drv     mp3_call_update, 0x0206
+              drv     mp3_call_stop, 0x0209
+
+              drv     drv_poke, 0x2018
+              drv     vgm_run, 0x2033
+
 ; For names, which the SD card module reads in bank 0
               .section drvcode, noreorder
               .public k2_low

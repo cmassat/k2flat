@@ -24,12 +24,15 @@ cc() { cc65816 $model "$opt" --speed --char-is-unsigned -I "$root/include" -I "$
 
 python3 "$root/tools/checksrc.py" "$@" "$root"/src/*.c "$root"/src/*/*.c
 64tass -q -Wall -Wno-portable -b --list="$out/k2drv.lst" -o "$obj/k2drv.bin" "$root/src/k2drv.asm"
-64tass -q -Wall -Wno-portable -b -Wno-strict-bool -Wno-implied-reg -D sd.SD_WAIT=1 --output-section=file \
-    --list="$out/k2file.lst" -o "$obj/k2file.bin" "$root/src/k2file.asm"
-cp "$root/src/k2filebin.s" "$obj/"
+for part in file mp3; do     # the two sections of one source, for $C000 and $0200
+    64tass -q -Wall -Wno-portable -b -Wno-strict-bool -Wno-implied-reg -D sd.SD_WAIT=1 --output-section=$part \
+        --list="$out/k2file.lst" -o "$obj/k2$part.bin" "$root/src/k2file.asm"
+done
+cp "$root/src/k2filebin.s" "$root/src/k2mp3bin.s" "$obj/"
 as65816 $model -o "$obj/glue.o" "$root/src/glue.s"
 as65816 $model -o "$obj/k2filebin.o" "$obj/k2filebin.s"
-objects="$obj/glue.o $obj/k2filebin.o" pids= n=0
+as65816 $model -o "$obj/k2mp3bin.o" "$obj/k2mp3bin.s"
+objects="$obj/glue.o $obj/k2filebin.o $obj/k2mp3bin.o" pids= n=0
 for f in "$@" "$root"/src/*.c "$root"/src/*/*.c; do     # all at once
     n=$((n + 1)); o=$obj/$n-$(basename "$f" .c).o
     rm -f "$o"; cc "$f" "$o" & pids="$pids $!"
