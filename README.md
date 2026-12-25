@@ -101,6 +101,7 @@ scrolls in every direction at 60 frames a second. It makes everything itself and
 files. Useful parts for other games:
 
 - `land.h`: a tile map used as a ring, so that a world of any size scrolls smoothly.
+- `award.h` and `alien.h`: short scenes with figures, a bitmap behind them and confetti or fires.
 - `show_things()` in `world.c`: draws only what is near, out of thousands.
 
 What made it fast enough: `__near` for small busy tables, things sorted so that neighbours
@@ -138,6 +139,7 @@ The map is in `k2flat.scm`. `sram_alloc`'s range is in `src/k2_sram.c`.
 - `printf` has no `%f` or `%lld` unless you build with `K2_PRINTF=float`.
 - Code cannot run across a bank boundary. `k2flat.scm` keeps every function inside one
   bank, and `tools/checkmap.py` checks that.
-- Calypsi's license is for non-commercial use.
+- Calypsi 5.19's license allows personal, educational and commercial use, including the
+  programs you make with it. Read its `LICENSE` for the version that you have.
 - Programs also start from the SD card, from SuperBASIC: `/- name.pgz`. Tested on a K2 with
   a 174 KB program in three banks.

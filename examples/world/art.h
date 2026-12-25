@@ -26,10 +26,11 @@ static const char	ship_art[] =            // 16 x 16, facing up
 	"      oyyo      "
 	"       oo       ";
 
-enum Art { GEM, DRONE = GEM + 4, BEACON = DRONE + 4, BURST = BEACON + 4, SHOT = BURST + 4, ARTS };
+enum Art { GEM, DRONE = GEM + 4, BEACON = DRONE + 4, BURST = BEACON + 4, BIG_GEM = BURST + 4,
+	SHOT = BIG_GEM + 4, ARTS };
 
 static const char	art_size[ARTS] = {
-	16, 16, 16, 16, 16, 16, 16, 16, 32, 32, 32, 32, 16, 24, 32, 32, 8
+	16, 16, 16, 16, 16, 16, 16, 16, 32, 32, 32, 32, 16, 24, 32, 32, 24, 24, 24, 24, 8
 };
 
 static __near far_t	art[ARTS];
@@ -40,12 +41,17 @@ static char art_pixel(char n, int x, int y)    // from the middle, in half pixel
 	int		ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
 	int		far = ax > ay ? ax + ay / 2 : ay + ax / 2;      // nearly the distance
 	char	f = n & 3;
-	if (n < DRONE)                          // a turning gem
+	if (n < DRONE || (n >= BIG_GEM && n < SHOT))    // a turning gem
 	{
+		bool	big = n >= BIG_GEM;
+		int		edge = big ? 22 : 14;
 		static const char	narrow[4] = {1, 2, 4, 2};
 		int		d = ax * narrow[f] + ay;
-		if (d > 14)
+		if (d > edge)
 			return 0;
+		if (big)
+			return d > 18 ? K2_RGB(5, 5, 5) : x < 0 ? (y < 0 ? K2_RGB(2, 5, 2) : K2_RGB(0, 4, 1)) :
+				(y < 0 ? K2_RGB(0, 5, 1) : K2_RGB(0, 2, 0));
 		return d > 11 ? K2_RGB(5, 5, 5) : x < 0 ? (y < 0 ? K2_RGB(5, 4, 1) : K2_RGB(4, 2, 0)) :
 			(y < 0 ? K2_RGB(5, 3, 0) : K2_RGB(3, 1, 0));
 	}
@@ -79,12 +85,18 @@ static char art_pixel(char n, int x, int y)    // from the middle, in half pixel
 
 static bool make_art(void)
 {
+	// One block for all of these: there can be only 32 blocks.
+	unsigned	all = 0;
+	for (char n = 0; n < ARTS; n++)
+		all += (unsigned)art_size[n] * art_size[n];
+	far_t		next = gfx_alloc(all);
+	if (!next)
+		return false;
 	for (char n = 0; n < ARTS; n++)
 	{
 		int		size = art_size[n];
-		art[n] = gfx_alloc((unsigned)size * size);
-		if (!art[n])
-			return false;
+		art[n] = next;
+		next += (unsigned)size * size;
 		unsigned char *	at = K2_PTR(art[n]);
 		for (int y = 1 - size; y < size; y += 2)
 			for (int x = 1 - size; x < size; x += 2)
@@ -128,9 +140,11 @@ static bool make_art(void)
 	}
 
 	at = K2_PTR(blip);
-	for (char i = 0; i < 64; i++)
-		at[i] = 0;
-	for (char i = 2; i < 5; i++)
-		at[8 * i + 3] = at[8 * 3 + i] = K2_RGB(5, 5, 5);
+	for (int y = -3; y < 5; y++)            // the player on the map: a diamond, outlined
+		for (int x = -3; x < 5; x++)
+		{
+			int		d = abs(x) + abs(y);
+			*at++ = d < 3 ? K2_RGB(5, 5, 0) : d < 5 && x < 4 && y < 4 ? 16 : 0;
+		}
 	return true;
 }

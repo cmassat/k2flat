@@ -1,6 +1,8 @@
 // Isles: fly over a world of 4096 x 4096 pixels, 218 screens, before the time is up.
-// Reach all 8 beacons, the blinking dots on the map. Each gives 25 seconds more. 25
-// gems mend the shield. Everything is made by the program: it needs no files.
+// Reach all 8 beacons, the blinking dots on the map. Each fills the shield.
+// A drone that hits you costs 10 seconds and some shield. 25 gems mend the shield, and
+// give back half the time that drones took since the last 25. A big green one counts
+// as 2. It needs no files.
 //
 // Joystick (either port), arrow keys or WASD: fly. Fire or SPACE: shoot, start.
 // N on the title: another world. STOP (Esc): leave. Left alone, it plays by itself.
@@ -22,8 +24,10 @@
 static far_t	text_tiles, text_cells;
 
 // The top line and the shield are in 10 sprites side by side, in front of the others.
+// 10 more, for lines 4 to 7, show how the game ended.
 #define STRIP		7               // the first of them
-#define STRIP_SIZE	(10 * 1024)
+#define STRIP_END	(STRIP + 20)
+#define STRIP_SIZE	(20 * 1024)
 
 static far_t	strip;
 
@@ -58,10 +62,10 @@ static void words(char x, char y, const char * s)
 		tilemap_put(0, x++, y, (FONT_SET << 8) + ((*s - 32) & 63));
 }
 
-static void strip_put(char x, char y, char c)       // y 0 to 3
+static void strip_put(char x, char y, char c)       // y 0 to 7
 {
 	const unsigned long	*	from = (const unsigned long *)K2_PTR(text_tiles + 64 * ((c - 32) & 63));
-	unsigned long		*	to = (unsigned long *)K2_PTR(strip + 1024 * (x >> 2) + 256 * y + 8 * (x & 3));
+	unsigned long		*	to = (unsigned long *)K2_PTR(strip + 1024 * (10 * (y >> 2) + (x >> 2)) + 256 * (y & 3) + 8 * (x & 3));
 	for (char i = 0; i < 8; i++, from += 2, to += 8)
 	{
 		to[0] = from[0];
@@ -73,6 +77,11 @@ static void strip_words(char x, char y, const char * s)
 {
 	while (*s)
 		strip_put(x++, y, *s++);
+}
+
+static void strip_middle(char y, const char * s)
+{
+	strip_words((40 - strlen(s)) / 2, y, s);
 }
 
 static void middle(char y, const char * s)
@@ -97,7 +106,7 @@ static void number(char x, char y, unsigned n, char digits)
 #define THINGS		(5 * GROUPS + DRONES)
 #define SECTORS		32              // each way, 128 pixels wide
 
-typedef enum Kind { IS_GEM, IS_DRONE, IS_BEACON, GONE = 0x80 } Kind;    // GONE is added
+typedef enum Kind { IS_GEM, IS_BIG_GEM, IS_DRONE, IS_BEACON, GONE = 0x80 } Kind;    // GONE is added
 
 typedef struct Thing                // 8 bytes; drones circle around x, y
 {
@@ -139,16 +148,22 @@ static void scatter(void)
 	static const int	ring[6] = {0, 20, 12, -12, -20, 0};
 	for (unsigned i = 0; i < GROUPS; i++)
 	{
+		keep_playing();
 		int		x = 64 + 15 * pick(256) + pick(128), y = 64 + 15 * pick(256) + pick(128);
 		bool	line = pick(2);
 		for (char k = 0; k < 5; k++)
+		{
+			char	kind = k == 2 ? IS_BIG_GEM : IS_GEM;
 			if (line)
-				put_thing(IS_GEM, x + 18 * k - 36, y);
+				put_thing(kind, x + 18 * k - 36, y);
 			else
-				put_thing(IS_GEM, x + ring[k], y + ring[(k + 4) % 5]);
+				put_thing(kind, x + ring[k], y + ring[(k + 4) % 5]);
+		}
 	}
 	for (unsigned i = 0; i < DRONES; i++)
 	{
+		if (!(i & 7))
+			keep_playing();
 		int		x = 64 + 15 * pick(256) + pick(128), y = 64 + 15 * pick(256) + pick(128);
 		put_thing(IS_DRONE, x, y);
 	}
@@ -247,6 +262,27 @@ static void update_sound(void)
 	beat++;
 }
 
+static unsigned		played;             // the frame that the sound has got to
+
+static void keep_playing(void)
+{
+	unsigned	now = frame_count();
+	if (now == played)
+		return;
+	if (now - played > 8)               // it was not in use: do not catch up
+		played = now - 1;
+	input_update();                     // or a key let go meanwhile would still seem held
+	for (; played != now; played++)
+		update_sound();
+}
+
+static void leave(void)
+{
+	init_psg();                         // or the last notes would go on
+	init_opl();
+	k2_reset();
+}
+
 // ---- The map in the corner: 64 x 64 pixels in four sprites
 
 static unsigned char * radar_at(char x, char y)
@@ -290,6 +326,7 @@ static void radar_clear(void)
 #define SHOTS		6
 #define BURSTS		12
 #define SHIELD		5
+#define HIT_TIME	10              // seconds that a drone takes
 #define FAR_OFF		20000           // nothing is this far from the screen
 
 typedef struct Shot { int x, y, dx, dy; char left; } Shot;
@@ -301,7 +338,9 @@ static int		x, y, dx, dy;           // the ship, in 1/8 pixels and 1/16 per fram
 static int		look_x, look_y;         // top left of the screen, in the world
 static char		heading, shield, found, gems, dazed, reload, next_burst;
 static unsigned	score, seconds, frames, late, worst, most;
-static bool		demo;
+static unsigned	lost;                   // seconds that drones took, since the last 25 gems
+static char		notice_left;            // frames
+static bool		demo, over;
 
 static void burst(int bx, int by)
 {
@@ -311,11 +350,26 @@ static void burst(int bx, int by)
 	next_burst = (next_burst + 1) % BURSTS;
 }
 
+static void notice(char sign, unsigned n)   // "-10 SECONDS", for a second
+{
+	char	s[12];
+	strcpy(s, "    SECONDS");
+	s[0] = sign;
+	s[1] = n > 9 ? '0' + n / 10 % 10 : ' ';
+	s[2] = '0' + n % 10;
+	middle(7, s);
+	notice_left = 60;
+}
+
 static void hurt(void)
 {
 	if (dazed || !shield)
 		return;
+	unsigned	taken = seconds < HIT_TIME ? seconds : HIT_TIME;
 	shield--;
+	seconds -= taken;
+	lost += taken;
+	notice('-', taken);
 	dazed = 90;
 	psg_play(1, hurt_sound);
 }
@@ -440,7 +494,9 @@ static void reach_beacon(Thing * t)
 	t->kind |= GONE;
 	found++;
 	score += 500;
-	seconds += 25;
+	shield = SHIELD;
+	middle(7, "SHIELD FULL");               // as wide as the other notices
+	notice_left = 60;
 	for (char i = 0; i < 5; i++)
 		burst(t->x + pick(64) - 32, t->y + pick(64) - 32);
 	psg_play(1, beacon_sound);
@@ -448,14 +504,22 @@ static void reach_beacon(Thing * t)
 
 static void take_gem(Thing * t)
 {
+	char	worth = t->kind == IS_BIG_GEM ? 2 : 1;
 	t->kind |= GONE;
-	score += 10;
+	score += 10 * worth;
 	psg_play(0, gem_sound);
-	if (++gems == 25)
+	gems += worth;
+	if (gems >= 25)
 	{
-		gems = 0;
+		gems -= 25;
 		if (shield < SHIELD)
 			shield++;
+		if (lost > 1)
+		{
+			seconds += lost / 2;
+			notice('+', lost / 2);
+			lost = 0;
+		}
 	}
 }
 
@@ -463,7 +527,7 @@ static void take_gem(Thing * t)
 // busiest part of the game, so its small tables are __near.
 static void show_things(void)
 {
-	int			ship_x = (x >> 3) - look_x, ship_y = (y >> 3) - look_y;
+	int			ship_x = over ? FAR_OFF : (x >> 3) - look_x, ship_y = (y >> 3) - look_y;
 	int			x0 = inside(look_x - 40, PIXELS - 1) >> 7, x1 = inside(look_x + 360, PIXELS - 1) >> 7;
 	int			y0 = inside(look_y - 40, PIXELS - 1) >> 7, y1 = inside(look_y + 280, PIXELS - 1) >> 7;
 	unsigned	count = 0;
@@ -512,6 +576,16 @@ static void show_things(void)
 					take_gem(t);
 				else
 					crowd_add(tx - 8, ty - 8, art[GEM + ((turn + t->phase) & 3)], 16, 0);
+			}
+			else if (kind == IS_BIG_GEM)
+			{
+				if ((unsigned)(tx + 12) >= 344 || (unsigned)(ty + 12) >= 264)
+					continue;
+				count++;
+				if (WITHIN(tx - ship_x, 20) && WITHIN(ty - ship_y, 20))
+					take_gem(t);
+				else
+					crowd_add(tx - 12, ty - 12, art[BIG_GEM + ((turn + t->phase) & 3)], 24, 0);
 			}
 			else
 			{
@@ -584,11 +658,15 @@ static void show_ship(void)
 		sprite_show(5);
 }
 
+#define PARTS		6
+static char		next_part;
+
 static void show_status(char part)      // a little each frame
 {
-	static unsigned	shown[4];
-	unsigned		now = part == 0 ? score : part == 1 ? seconds : part == 2 ? found : shield;
-	if (now == shown[part] && frames > 8)
+	static unsigned	shown[PARTS];
+	unsigned		now = part == 0 ? score : part == 1 ? seconds : part == 2 ? found :
+		part == 3 ? shield : part == 4 ? gems : lost / 2;
+	if (now == shown[part] && frames > 2 * PARTS)
 		return;
 	shown[part] = now;
 	switch (part)
@@ -596,6 +674,12 @@ static void show_status(char part)      // a little each frame
 	case 0: number(8, 1, now, 5); break;
 	case 1: number(21, 1, now, 3); break;
 	case 2: number(35, 1, now, 1); break;
+	case 4: number(21, 2, now, 2); break;
+	case 5:                             // the seconds that 25 gems will give back
+		strip_words(27, 2, now ? "+" : "   ");
+		if (now)
+			number(28, 2, now, 2);
+		break;
 	case 3:
 		for (char i = 0; i < SHIELD; i++)
 			strip_put(8 + i, 2, i < shield ? '*' : '.');
@@ -604,7 +688,7 @@ static void show_status(char part)      // a little each frame
 
 static void hide_all(void)
 {
-	for (char i = 0; i < STRIP + 10; i++)
+	for (char i = 0; i < STRIP_END; i++)
 		sprite_hide(i);
 	crowd_show(0);
 }
@@ -618,6 +702,9 @@ static void start_game(void)
 	x = y = 8 * (PIXELS / 2);
 	dx = dy = heading = found = gems = reload = 0;
 	dazed = 120;                            // safe for two seconds
+	lost = notice_left = 0;
+	over = false;
+	next_part = 0;
 	score = frames = late = worst = most = 0;
 	shield = SHIELD;
 	seconds = 60;
@@ -634,6 +721,7 @@ static void start_game(void)
 	strip_words(16, 1, "TIME");
 	strip_words(27, 1, "BEACONS  /8");
 	strip_words(1, 2, "SHIELD");
+	strip_words(16, 2, "GEMS   /25");
 	for (char i = 0; i < 10; i++)
 	{
 		sprite_image(STRIP + i, strip + 1024 * i, 32);
@@ -649,6 +737,85 @@ static void start_game(void)
 	sprite_show(0);
 	sprite_show(6);
 	land_scroll(look_x, look_y);
+}
+
+static const K2Note	end_sound[] = {
+	{4, 15, 8}, {5, 15, 10}, {6, 15, 14}, {6, 12, 16}, {6, 9, 18}, {6, 6, 18}, {6, 3, 20}, {0, 0, 0}
+};
+static const K2Note	fall_sound[] = {
+	{440, 14, 5}, {392, 14, 5}, {349, 13, 5}, {294, 13, 6}, {247, 12, 7}, {196, 11, 8}, {147, 10, 10}, {110, 8, 20}, {0, 0, 0}
+};
+
+static void hide_all(void);
+#include "award.h"
+#include "alien.h"
+
+#define SHAKING		100             // frames
+
+static void the_end(bool won)
+{
+	int		still_x = look_x, still_y = look_y;
+	over = true;                        // the ship touches nothing any more
+	middle(5, "                           ");   // the demo's line
+	middle(7, "           ");
+	number(8, 1, score, 5);
+	number(21, 1, seconds, 3);
+	number(35, 1, found, 1);
+	for (char i = 0; i < SHOTS; i++)
+		shots[i].left = 0;
+	if (won)
+		sprite_show(5);
+	else
+	{
+		sprite_hide(5);
+		sprite_hide(6);
+		psg_play(3, end_sound);
+		psg_play(1, fall_sound);
+	}
+
+	for (unsigned i = 0; i < (won ? 150 : 260); i++)
+	{
+		if (!won && i < SHAKING)
+		{
+			// Less and less. The map has 24 pixels to spare on each side.
+			char	most = (SHAKING - i) / 10 + 1;
+			look_x = inside(still_x + (int)pick(2 * most + 1) - most, PIXELS - 320);
+			look_y = inside(still_y + (int)pick(2 * most + 1) - most, PIXELS - 240);
+			if (i < SHAKING - 30 && i % 6 == 0)     // the first right on the ship
+				burst((x >> 3) + (i ? (int)pick(64) - 32 : 0), (y >> 3) + (i ? (int)pick(64) - 32 : 0));
+		}
+		else
+		{
+			look_x = still_x;
+			look_y = still_y;
+		}
+		if (i == (won ? 0 : SHAKING - 30))
+		{
+			strip_middle(4, won ? "ALL BEACONS FOUND!" : shield ? "TIME IS UP" : "SHIP LOST");
+			strip_middle(6, won ? "WELL DONE" : "BETTER LUCK NEXT TIME");
+			if (!won)
+				middle(18, "FIRE OR SPACE");
+			for (char k = 0; k < 10; k++)
+			{
+				sprite_image(STRIP + 10 + k, strip + 1024 * (10 + k), 32);
+				sprite_move(STRIP + 10 + k, 32 * k, 104);
+				sprite_show(STRIP + 10 + k);
+			}
+		}
+		char	joy = controls();
+		if (i > SHAKING && (joy & K2_JOY_BUTTON0))
+			break;
+		show_things();
+		update_sound();
+		frames++;
+		crowd_show(0);
+		wait_frame();
+		land_scroll(look_x, look_y);
+	}
+	if (won)
+		award();
+	else
+		alien_wins();
 }
 
 // Returns false if it was stopped.
@@ -679,15 +846,22 @@ static bool play(void)
 		show_things();
 		if (dazed)
 			dazed--;
+		if (notice_left && !--notice_left)
+			middle(7, "           ");
 		if (frames & 1)                 // a little in each frame, so that none is late
 			radar_beacon((frames >> 1) & 7, frames & 16);
 		else
-			show_status((frames >> 1) & 3);
+		{
+			show_status(next_part);
+			if (++next_part == PARTS)
+				next_part = 0;
+		}
 		update_sound();
 		if (!--second)
 		{
 			second = 60;
-			seconds--;
+			if (seconds)                // a drone may have taken the last ones
+				seconds--;
 		}
 		frames++;
 
@@ -702,20 +876,12 @@ static bool play(void)
 			worst = gap;
 	}
 	radar_clear();
-	printf("SCORE %u  BEACONS %u  FRAMES %u  LATE %u  WORST %u  THINGS %u\n", score, found, frames, late, worst, most);
+	printf("SCORE %u  BEACONS %u  FRAMES %u  LATE %u  WORST %u  THINGS %u  TIME LEFT %u  SHIELD %u\n",
+		score, found, frames, late, worst, most, seconds, shield);
 	if (stop || any)
 		return false;
 
-	middle(12, shield && seconds ? "ALL BEACONS FOUND!" : shield ? "TIME IS UP" : "SHIP LOST");
-	middle(14, "FIRE OR SPACE");
-	number(8, 1, score, 5);
-	for (unsigned i = 0; i < 900; i++)
-	{
-		wait_frame();
-		update_sound();
-		if (i > 60 && (controls() & K2_JOY_BUTTON0))
-			break;
-	}
+	the_end(shield && seconds);
 	return true;
 }
 
@@ -734,19 +900,27 @@ static void new_world(void)
 	printf("WORLD MADE IN %u FRAMES\n", frame_count() - start);
 }
 
+static void draw_title(void)
+{
+	tilemap_fill(0, FONT_SET << 8);
+	middle(3, "I S L E S");
+	middle(5, "FIND THE 8 BEACONS - DRONES STEAL TIME");
+	middle(24, "FIRE OR SPACE: START");
+	middle(26, "N: ANOTHER WORLD   STOP: LEAVE");
+}
+
 static void title(void)
 {
 	hide_all();
 	tilemap_hide(1);
-	tilemap_fill(0, FONT_SET << 8);
-	middle(3, "I S L E S");
-	middle(5, "FIND THE 8 BEACONS");
-	middle(24, "FIRE OR SPACE: START");
-	middle(26, "N: ANOTHER WORLD   STOP: LEAVE");
+	draw_title();
 	unsigned	idle = 0;
 	demo = false;
 	while (controls() & K2_JOY_BUTTON0)
+	{
 		wait_frame();
+		update_sound();
+	}
 	while (true)
 	{
 		wait_frame();
@@ -754,13 +928,13 @@ static void title(void)
 		if (controls() & K2_JOY_BUTTON0)
 			return;
 		if (key_down(K2_KEY_STOP))
-			k2_reset();
+			leave();
 		if (key_down(K2_KEY_N))
 		{
 			seed = frame_count() | 1;
 			new_world();
-			title();
-			return;
+			draw_title();
+			idle = 0;
 		}
 		if (++idle == 600)
 		{
@@ -792,7 +966,7 @@ int main(void)
 		middle(3, "I S L E S");
 		middle(24, "MAKING A WORLD OF 218 SCREENS");
 	}
-	if (!enough || !make_art())
+	if (!enough || !make_art() || !make_figures() || !make_saucer())
 	{
 		show_text();
 		puts("NOT ENOUGH MEMORY");
@@ -800,7 +974,7 @@ int main(void)
 	}
 	land_cells += 2;                        // see tilemap_show
 	make_land_tiles();
-	crowd_use(STRIP + 10, 128 - STRIP - 10);
+	crowd_use(STRIP_END, 128 - STRIP_END);
 	start_music();
 	new_world();
 	do

@@ -8,7 +8,8 @@
 #define PIXELS		(8 * CELLS)
 #define LEVELS		7
 #define GRID		129             // heights, 4 cells apart
-#define LAND		228             // colours from here: 4 for each level
+#define LAND		92              // colours from here: 4 for each level. They replace
+									// K2_RGB(2, 0, 4) to K2_RGB(2, 5, 1): do not use those
 
 enum Level { DEEP, WATER, SAND, GRASS, FOREST, ROCK, SNOW };
 
@@ -40,6 +41,7 @@ static __near char	level_of[256];
 static __near char	above4[GRID];   // the level of a whole step of them, or MIXED
 #define MIXED		255
 static unsigned		seed = 1;
+static void			keep_playing(void);     // the music, during long work: call it every frame or so
 
 static unsigned pick(unsigned below)    // up to 256, or a power of two
 {
@@ -117,20 +119,30 @@ static void make_heights(void)
 		unsigned	rough = s == 8 ? 6144 : s == 4 ? 3584 : s == 2 ? 1792 : 640;
 		int			half = rough / 2;
 		for (int y = 0; y < GRID; y += 2 * s)
+		{
+			keep_playing();
 			for (int x = s; x < GRID; x += 2 * s)
 			{
 				int	*	h = height + GRID * y + x;
 				h[0] = (h[-s] >> 1) + (h[s] >> 1) + (int)(rough / 256 * pick(256)) - half;
 			}
+		}
 		for (int y = s; y < GRID; y += 2 * s)
+		{
+			keep_playing();
 			for (int x = 0; x < GRID; x += s)
 			{
 				int	*	h = height + GRID * y + x;
 				h[0] = (h[-GRID * s] >> 1) + (h[GRID * s] >> 1) + (int)(rough / 256 * pick(256)) - half;
 			}
+		}
 	}
 	for (int i = 0; i < GRID * GRID; i++)
+	{
+		if (!(i & 255))
+			keep_playing();
 		height[i] = height[i] < 0 ? 0 : height[i] > 16383 ? 16383 : height[i];
+	}
 
 	for (unsigned i = 0; i < 256; i++)
 		level_of[i] = i < 64 ? DEEP : i < 104 ? WATER : i < 116 ? SAND : i < 158 ? GRASS :
@@ -197,6 +209,7 @@ static void make_world(void (*progress)(int y))
 		above[x] = before;
 		if (y >= 0)
 			progress(y);
+		keep_playing();
 	}
 }
 
