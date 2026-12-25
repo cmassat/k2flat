@@ -119,7 +119,8 @@ sounds() {  # -O?
     sp= sr=0
     for f in $out/mp3stop.c $out/midi.c tests/opltest.c tests/psgtest.c examples/mp3/mp3.c examples/sid/sid.c \
         examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c \
-        tests/linetest.c tests/linemp3.c examples/crowd/crowd.c $out/crowd0.c $out/crowd1.c $out/crowd2.c $out/crowd3.c; do
+        tests/linetest.c tests/linemp3.c examples/crowd/crowd.c $out/crowd0.c $out/crowd1.c $out/crowd2.c $out/crowd3.c \
+        examples/world/world.c; do
         o=$out/$(basename $f .c); mkdir -p $o     # its own folder, to build at the same time
         { K2_OUT=$PWD/$o ./build.sh $opt $f >$o.log 2>&1 || { cat $o.log; false; }; } & sp="$sp $!"
     done
@@ -160,6 +161,10 @@ sounds() {  # -O?
         --input 30:key:3:1,33:key:3:0,40:key:8:1,43:key:8:0 --expect 'SONG FINISHED'
     play music --frames 500 --sd $c/card.img --expect 'NOT ON THE CARD: SONG.MP3' \
         --input 30:key:3:1,33:key:3:0,40:key:56:1,43:key:56:0
+    # A minute of making its world, then right, up and fire. Too slow to emulate at -O0.
+    # --beam: it leaves by a reset, not in text mode.
+    [ "$opt" != -O2 ] || play world --steps 50001 --frames 1800 --beam 1 --expect 'BEACONS 0  FRAMES 1' --expect 'LATE 0 ' \
+        --input 1500:key:60:1,1504:key:60:0,1512:key:65:1,1512:key:7:1,1514:key:60:1,1630:key:60:0,1640:key:63:1,1648:key:63:0,1720:key:63:1
     play game --frames 500 --sd $c/card.img --sound $c/K2TEST.MP3 \
         --expect 'TIME UP' --expect 'MUSIC: YES' --expect 'WORST: 1'
     for q in $sp; do wait $q || sr=1; done

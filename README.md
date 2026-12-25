@@ -93,6 +93,19 @@ several in a row are too fast for those chips. `opl_write` and `midi_send` keep 
 be in any bank. Both are read while the screen is drawn, so keep them `static` or in
 `sram_alloc` memory.
 
+## A big program
+
+`examples/world` is a game, Isles, that needs flat memory: a world of 512 x 512 tiles in one
+256 KB block, with 7,500 gems and drones in it, all read through ordinary pointers. It
+scrolls in every direction at 60 frames a second. It makes everything itself and needs no
+files. Useful parts for other games:
+
+- `land.h`: a tile map used as a ring, so that a world of any size scrolls smoothly.
+- `show_things()` in `world.c`: draws only what is near, out of thousands.
+
+What made it fast enough: `__near` for small busy tables, things sorted so that neighbours
+in the world are neighbours in memory, and small jobs spread over several frames.
+
 ## Memory
 
 | Address | Use |
