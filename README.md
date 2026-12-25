@@ -37,10 +37,11 @@ tests/run.sh                                # all tests, in k2lib's emulator (-O
 | Ported, same names as k2lib | Not yet |
 | --- | --- |
 | Text, `printf`, frame counter | Line interrupt, crowds |
-| Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | Keyboard, mouse, joysticks |
-| Bitmap, palette, off-screen images | MP3, PSG, SID, MIDI, OPL3 |
+| Flat memory, `sram_alloc`, `gfx_alloc`, `malloc` | MP3, PSG, SID, MIDI, OPL3 |
+| Bitmap, palette, off-screen images | |
 | Sprites, tile maps | |
 | SD card: files, folders, writing, pictures | |
+| Keyboards, mouse, joysticks | |
 
 `init_native_mode()` and `init_flat_mem()` do nothing: both are on before `main()`.
 
@@ -61,6 +62,20 @@ it needs any `.k2p` picture on it as `K2FLAT.K2P`:
 
 ```sh
 python3 ../pollinator/tools/send.py K2_ADDRESS picture.k2p --name K2FLAT.K2P
+```
+
+## Input
+
+The same calls as k2lib: `init_input()` once, `input_update()` once a frame, then
+`key_get()`, `key_down()`, `mouse_x()`, `joy_state()` and so on. A PS/2 keyboard is
+listened to from the sixth update on. `examples/input` shows every key, both joysticks and
+the mouse; `examples/files` is a file browser.
+
+`tools/keys.py` presses keys on a running K2 over USB, for tests without hands:
+
+```sh
+tools/keys.py text 'hello'      # as the built-in keyboard; "all" presses every key
+tools/keys.py ps2 1c f0 1c      # bytes from a PS/2 keyboard: A, pressed and let go
 ```
 
 ## Memory

@@ -193,6 +193,74 @@ bool write_file_far(far_t src, unsigned long len);
 bool finish_file(void);             // call it after a failed write as well
 bool delete_file(const char * name);    // not a folder
 
+// Built-in keyboard, PS/2 keyboard (US layout) and joysticks; both keyboards
+// work at once. Call input_update() once per frame. Needs core
+// 02020112 or newer.
+void init_input(void);
+void input_update(void);
+
+// Next key typed, or 0: ASCII with Shift, Caps Lock and Ctrl applied (Ctrl-A
+// is 1), or one of these. Keys do not repeat; use key_down() for that.
+char key_get(void);
+enum K2KeyCode
+{
+	K2_CH_BACKSPACE = 8, K2_CH_TAB = 9, K2_CH_RETURN = 13, K2_CH_STOP = 27,
+	K2_CH_DELETE = 127,
+	K2_CH_UP = 0x80, K2_CH_DOWN, K2_CH_LEFT, K2_CH_RIGHT, K2_CH_HOME,
+	K2_CH_F1, K2_CH_F2, K2_CH_F3, K2_CH_F4,     // even ones with Shift
+	K2_CH_F5, K2_CH_F6, K2_CH_F7, K2_CH_F8
+};
+
+// Is a key held right now? For games. Several can be held at once.
+bool key_down(char key);
+enum K2Key
+{
+	K2_KEY_DELETE, K2_KEY_RETURN, K2_KEY_LEFT, K2_KEY_F7,
+	K2_KEY_F1, K2_KEY_F3, K2_KEY_F5, K2_KEY_UP,
+	K2_KEY_3, K2_KEY_W, K2_KEY_A, K2_KEY_4,
+	K2_KEY_Z, K2_KEY_S, K2_KEY_E, K2_KEY_LSHIFT,
+	K2_KEY_5, K2_KEY_R, K2_KEY_D, K2_KEY_6,
+	K2_KEY_C, K2_KEY_F, K2_KEY_T, K2_KEY_X,
+	K2_KEY_7, K2_KEY_Y, K2_KEY_G, K2_KEY_8,
+	K2_KEY_B, K2_KEY_H, K2_KEY_U, K2_KEY_V,
+	K2_KEY_9, K2_KEY_I, K2_KEY_J, K2_KEY_0,
+	K2_KEY_M, K2_KEY_K, K2_KEY_O, K2_KEY_N,
+	K2_KEY_MINUS, K2_KEY_P, K2_KEY_L, K2_KEY_CAPS,
+	K2_KEY_PERIOD, K2_KEY_SEMICOLON, K2_KEY_LBRACKET, K2_KEY_COMMA,
+	K2_KEY_EQUALS, K2_KEY_RBRACKET, K2_KEY_QUOTE, K2_KEY_HOME,
+	K2_KEY_RSHIFT, K2_KEY_ALT, K2_KEY_TAB, K2_KEY_SLASH,
+	K2_KEY_1, K2_KEY_BACKSPACE, K2_KEY_CTRL, K2_KEY_2,
+	K2_KEY_SPACE, K2_KEY_FOENIX, K2_KEY_Q, K2_KEY_STOP,
+	K2_KEY_DOWN, K2_KEY_RIGHT,
+	// PS/2 keyboard only
+	K2_KEY_BACKSLASH, K2_KEY_GRAVE,
+	K2_KEY_F2, K2_KEY_F4, K2_KEY_F6, K2_KEY_F8,
+	K2_KEY_COUNT
+};
+
+// Joystick port 0 or 1 as of the last input_update(); a set bit is pressed.
+char joy_state(char port);
+enum K2Joy
+{
+	K2_JOY_UP = 1, K2_JOY_DOWN = 2, K2_JOY_LEFT = 4, K2_JOY_RIGHT = 8,
+	K2_JOY_BUTTON0 = 16, K2_JOY_BUTTON1 = 32, K2_JOY_BUTTON2 = 64
+};
+
+// PS/2 mouse, alone or on a Y cable with a PS/2 keyboard. Needs init_input() and
+// input_update() once per frame, which also moves the pointer. Positions are in
+// bitmap coordinates, 0-319 and 0-239. A text character is 4 x 4 of those.
+void mouse_show(bool on);           // the pointer, an arrow
+bool mouse_found(void);             // from about 12 frames after init_input()
+void mouse_move(int x, int y);
+int mouse_x(void);
+int mouse_y(void);
+bool mouse_down(char button);       // held
+bool mouse_clicked(char button);    // pressed since the input_update() before
+enum K2Mouse
+{
+	K2_MOUSE_LEFT = 1, K2_MOUSE_RIGHT = 2, K2_MOUSE_MIDDLE = 4
+};
+
 // Restart the K2, for leaving a program. Does not return.
 void k2_reset(void);
 void k2_halt(void);

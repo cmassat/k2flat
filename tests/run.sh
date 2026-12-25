@@ -69,6 +69,43 @@ files() {   # -O?: build one after the other, then run them all at once
     return $fr
 }
 
+# Keys, PS/2 bytes and mouse reports, at given frames. The scripts are k2lib's.
+inputs() {  # -O?
+    opt=$1 out=build/test$1-input; mkdir -p $out
+    for f in examples/input/input.c examples/files/files.c tests/mousetest.c; do
+        K2_OUT=$PWD/$out ./build.sh $opt $f >$out.log 2>&1 || { cat $out.log; return 1; }
+    done
+    ip= ir=0
+    emu $out/input.pgz --steps 25001 --frames 360 --input "$(cat $k2lib/tests/input.txt)" \
+        --expect 'KEYS LEFT: 0' --expect 'KEY CODE: 134' \
+        --expect "aA!\":Q2q3wa4zse5rd6cftx7yg8bhuv9ij0mkon-pl.;[,=]'/12 QWD" & ip="$ip $!"
+    # 20 frames later than k2lib's: the example takes longer to draw its keys, and
+    # init_input() needs 6 updates before it takes bytes for a keyboard's.
+    later=$(awk -v RS='[,\n]+' -v ORS=, '{ i = index($0, ":"); print substr($0, 1, i - 1) + 20 substr($0, i) }' $k2lib/tests/ps2.txt)
+    emu $out/input.pgz --steps 25001 --frames 440 --input "${later%,}" \
+        --expect 'KEYS LEFT: 0' --expect 'KEY CODE: 128' \
+        --expect "aA!|~q1+90b\`q1zsaw2cxde43 vftr5nbhgy6mju78,kio09./l;p-'[=]\\" & ip="$ip $!"
+    m=40:mouse:8:1,40:mouse:100:1,40:mouse:0:1,42:mouse:8:1,42:mouse:0:1,42:mouse:40:1
+    m=$m,44:mouse:24:1,44:mouse:236:1,44:mouse:0:1,50:mouse:9:1,50:mouse:0:1,50:mouse:0:1
+    m=$m,50:mouse:8:1,50:mouse:0:1,50:mouse:0:1,60:mouse:12:1,60:mouse:0:1,60:mouse:0:1
+    set -- $out/mousetest.pgz --steps 25001 --frames 90 --expect 'MOUSE: YES  X 200  Y 100' \
+        --expect 'HELD: 0 0 1  CLICKS: 1 0 1'
+    emu "$@" --mouse 0 --input $m & ip="$ip $!"
+    emu "$@" --mouse 1 --input $m,70:ps2:28:1,72:ps2:240:1,72:ps2:28:1 --expect '  a' & ip="$ip $!"
+    emu "$@" --mouse 1 --input 30:mouse:170:1,30:mouse:0:0,$m & ip="$ip $!"     # plugged in late
+    set -- $out/files.pgz --steps 25001 --frames 600 --sd $card/plain/card.img --reject ERROR
+    # RETURN: into Media. W: writes the note. BACKSPACE: up. D: deletes it.
+    emu "$@" --writes $out/files1.bin --input 120:key:1:1,123:key:1:0,220:key:9:1,223:key:9:0 \
+        --expect 'FOLDER  /Media' --expect 'K2 NOTE.TXT      ' --expect 'SAVED: Written by k2flat' & ip="$ip $!"
+    k=120:key:1:1,123:key:1:0,220:key:9:1,223:key:9:0,340:key:18:1,343:key:18:0
+    emu "$@" --writes $out/files2.bin --input $k --expect 'FOLDER  /Media' --expect 'deep folder' \
+        --reject 'K2 NOTE.TXT      ' & ip="$ip $!"
+    emu "$@" --writes $out/files3.bin --input $k,440:key:57:1,443:key:57:0 \
+        --expect 'LOCKED.TXT' --reject 'FOLDER  /Media' & ip="$ip $!"
+    for q in $ip; do wait $q || ir=1; done
+    return $ir
+}
+
 pids=
 for opt in ${1:--O0 -O2}; do
     one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
@@ -78,6 +115,7 @@ for opt in ${1:--O0 -O2}; do
     one $opt spritetest 1500 'SPRITETEST PASSED' & pids="$pids $!"
     one $opt tiletest 1800 'TILETEST PASSED' & pids="$pids $!"
     files $opt & pids="$pids $!"
+    inputs $opt & pids="$pids $!"
 done
 bad=0
 for p in $pids; do wait $p || bad=1; done

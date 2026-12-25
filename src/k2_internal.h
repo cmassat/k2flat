@@ -34,4 +34,13 @@ extern bool	k2_writing;         // between create_file and finish_file
 #define VKY_SPRITES	0xf01900ul
 #define VKY_CLUT0	0xf03000ul
 
+// The PS/2 mouse and its pointer: k2_input.c reads it, k2_mouse.c has the calls
+#define MOUSE_CTRL	0xf016e0ul  // bit 0: show the pointer
+#define MOUSE_X		0xf016e2ul  // 0-639
+#define MOUSE_Y		0xf016e4ul  // 0-479
+#define MOUSE_IMAGE	0xf00c00ul  // 16 x 16 greys, 0 is see-through
+extern int	k2_mouse_x, k2_mouse_y;
+extern char	k2_mouse_now, k2_mouse_new, k2_mouse_channel;
+void k2_mouse_place(int x, int y);
+
 #endif
