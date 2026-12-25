@@ -35,5 +35,4 @@ if [ "$what" = --flash ]; then
 fi
 case $what in *.pgz) pgz=$what ;; *) pgz=$root/build/$what.pgz ;; esac
 [ -f "$pgz" ] || { echo "$pgz does not exist: run build.sh first" >&2; exit 1; }
-fnx --boot RAM
-fnx --run-pgz "$pgz"
+FOENIXMGR="$root/tools" python3 "$root/tools/upload.py" "$port" "$FNXMGR" "$pgz"

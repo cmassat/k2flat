@@ -13,3 +13,5 @@
 - Never write a local array with one initializer (`{0}`, `""`): Calypsi miscompiles it.
 - Every write to a sound chip goes through `k2_chip_write`: an inline `far_poke` is too fast
   for the OPL3 and the MIDI synth, and the emulator does not notice.
+- `deploy.sh` loads through `tools/upload.py`, one debug session. Any other FoenixMgr command
+  that ends in a reset (`--dump` without `--stop`, `--boot`) starts the program in RAM again.
