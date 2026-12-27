@@ -23,6 +23,9 @@ k2lib=${K2LIB:-../k2lib}
 card=build/card
 python3 $k2lib/tests/mkcard.py $card/plain
 python3 $k2lib/tests/mkcard.py $card/mbr --mbr
+python3 tests/mkscreens.py $card
+cp --sparse=always $card/plain/card.img $card/screens.img
+mcopy -o -i $card/screens.img $card/BEACH.RAW $card/FOREST $card/SCREENS.RAW ::
 
 emu() { f=$1; shift; python3 tests/run_emu.py "$f" --quiet --reject BAD "$@"; }
 
@@ -171,6 +174,30 @@ sounds() {  # -O?
     return $sr
 }
 
+# The examples that only draw, and those with pictures from the card.
+demos() {   # -O?
+    opt=$1 out=build/test$1-demos c=$card/plain; mkdir -p $out
+    dp= dr=0
+    for n in beach picture snapshot sprites tiles twopics; do
+        mkdir -p $out/$n
+        { K2_OUT=$PWD/$out/$n ./build.sh $opt examples/$n/$n.c >$out/$n.log 2>&1 || { cat $out/$n.log; false; }; } & dp="$dp $!"
+    done
+    for q in $dp; do wait $q || dr=1; done
+    [ $dr = 0 ] || return 1
+    dp=
+    show() { p=$1; shift; emu $out/$p/$p.pgz --steps 25001 "$@" & dp="$dp $!"; }
+    show beach --sd $card/screens.img --frames 3000 --expect 'Both pictures displayed'
+    show twopics --sd $card/screens.img --frames 3000 --expect 'Both images displayed'
+    show twopics --sd $c/card.img --frames 3000 --expect 'Check SRAM, SD card and SCREENS.RAW'
+    show snapshot --frames 400 --input 300:key:63:1 --expect 'Background restored'
+    show picture --frames 240 --sd $c/card.img --input 150:key:59:1 --picture $c/TESTCARD.K2P
+    # Right through four coins, then STOP. Down until the ground pushes back, then STOP.
+    show sprites --frames 400 --input 60:joy:3:1,130:joy:3:0,140:key:63:1 --expect 'COINS: 4'
+    show tiles --frames 500 --input 60:joy:1:1,240:joy:1:0,300:key:63:1 --expect 'GROUND: TOUCHED'
+    for q in $dp; do wait $q || dr=1; done
+    return $dr
+}
+
 pids=
 for opt in ${1:--O0 -O2}; do
     one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
@@ -182,6 +209,7 @@ for opt in ${1:--O0 -O2}; do
     files $opt & pids="$pids $!"
     inputs $opt & pids="$pids $!"
     sounds $opt & pids="$pids $!"
+    demos $opt & pids="$pids $!"
 done
 bad=0
 for p in $pids; do wait $p || bad=1; done

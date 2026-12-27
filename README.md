@@ -65,6 +65,20 @@ it needs any `.k2p` picture on it as `K2FLAT.K2P`:
 python3 ../pollinator/tools/send.py K2_ADDRESS picture.k2p --name K2FLAT.K2P
 ```
 
+## Picture examples
+
+`examples/sprites`, `tiles` and `snapshot` need no files. The others read pictures from the
+card's root folder:
+
+| Example | Files | Made by |
+| --- | --- | --- |
+| `beach` | `BEACH.RAW`, `FOREST` | `python3 tests/mkscreens.py FOLDER` |
+| `twopics` | `SCREENS.RAW` | the same |
+| `picture` | `TESTCARD.K2P` | see the top of `picture.c` |
+
+`tests/run.sh` leaves all four in `build/card` and `build/card/plain`. Send them with
+Pollinator, as above.
+
 ## Input
 
 The same calls as k2lib: `init_input()` once, `input_update()` once a frame, then
