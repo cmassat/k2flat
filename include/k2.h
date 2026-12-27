@@ -303,6 +303,12 @@ void stop_mp3(void);
 // 0 none, 1 codec, 2 chip busy, 3 FIFO stayed full, 4 FIFO stuck, 5 card read
 char mp3_error(void);
 
+// Where a PSG or OPL3 voice is heard. For MIDI use midi_control(channel, 10, 0 to 127).
+typedef enum K2Side
+{
+	K2_LEFT = 1, K2_RIGHT = 2, K2_BOTH = 3
+} K2Side;
+
 // PSG sound: voices 0 to 2 are tones, voice 3 is noise. Works alongside MP3.
 typedef struct K2Note
 {
@@ -311,10 +317,12 @@ typedef struct K2Note
 	char		frames;             // 0 ends the list
 } K2Note;
 
-void init_psg(void);                // all voices silent
+void init_psg(void);                // all voices silent, stereo, each on both sides
 void psg_tone(char voice, unsigned hz, char volume);    // until changed
 void psg_play(char voice, const K2Note * notes);        // the list must stay in memory
 void psg_update(void);              // once per frame, plays the lists
+void psg_side(char voice, K2Side side);     // also while it plays
+void psg_stereo(bool on);           // false: mono, every voice on both sides until true
 
 // SAM2695 General MIDI synth. Channels are 0 to 15; 9 is always drums. Notes and
 // velocities are 0 to 127, middle C is 60. Works alongside MP3 and PSG.
@@ -330,14 +338,15 @@ bool midi_play(far_t song, unsigned long size);     // false if it is not a song
 bool midi_update(void);             // once per frame; false when the song has ended
 void midi_stop(void);
 
-// Two SIDs: voices 0 to 2 are the left one, 3 to 5 the right one. Works alongside
+// Two SIDs: in stereo, voices 0 to 2 are left and 3 to 5 right. Works alongside
 // MP3, PSG and MIDI.
 typedef enum K2Wave
 {
 	K2_TRIANGLE = 0x10, K2_SAW = 0x20, K2_PULSE = 0x40, K2_NOISE = 0x80
 } K2Wave;
 
-void init_sid(void);                // silent, full volume, no filter
+void init_sid(void);                // silent, full volume, no filter, stereo
+void sid_stereo(bool on);           // false: mono, all six voices on both sides
 // Attack, decay and release are speeds, sustain is a level; all 0 to 15.
 void sid_voice(char voice, K2Wave wave, char attack, char decay, char sustain, char release);
 void sid_pulse(char voice, unsigned width);     // 0 to 4095; init_sid sets 2048, square
@@ -356,11 +365,13 @@ typedef struct K2OplVoice
 	char	feedback;               // $C0
 } K2OplVoice;
 
-void init_opl(void);                // all quiet, every voice a simple piano
+void init_opl(void);                // all quiet, every voice a simple piano on both sides
 void opl_voice(char voice, const K2OplVoice * sound);
 void opl_note(char voice, unsigned hz);     // start, up to 6200 Hz
 void opl_pitch(char voice, unsigned hz);    // change it without starting again
 void opl_release(char voice);               // let it fade
+void opl_side(char voice, K2Side side);     // also while it plays; kept by opl_voice()
+void opl_stereo(bool on);           // false: mono. Songs set their own sides, always
 void opl_write(unsigned reg, char value);   // any register, 0 to $1FF
 
 // VGM songs for the OPL2 or OPL3, loaded to flat RAM. Needs init_opl(). The song has

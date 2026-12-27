@@ -47,5 +47,9 @@ void k2_mouse_place(int x, int y);
 // far_poke is quicker than that, so every write to a sound chip is a driver call.
 void k2_chip_write(far_t at, char value);
 void k2_codec_open(void);           // hear every sound source
+#define SYS1		0xf016a1ul
+#define SID_STEREO	0x08            // both are off after power-on: left and right mixed
+#define PSG_STEREO	0x04
+void k2_sys1(char bit, bool on);
 
 #endif

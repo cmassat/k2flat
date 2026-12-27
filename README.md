@@ -101,6 +101,20 @@ in k2lib. `init_mp3()` puts a module at `$0200-$0FFF` in bank 0, and needs `init
 Do not write to the OPL3 or MIDI registers with `far_poke`: here it is a single store, and
 several in a row are too fast for those chips. `opl_write` and `midi_send` keep the time.
 
+### Stereo and mono
+
+The SID, PSG and OPL3 start in stereo. `sid_stereo(false)`, `psg_stereo(false)` and
+`opl_stereo(false)` make them mono: everything in both speakers. `true` goes back.
+
+| Chip | Where a voice is heard in stereo |
+| --- | --- |
+| SID | voices 0-2 left, 3-5 right: that is how it is wired |
+| PSG | `psg_side(voice, K2_LEFT)`, `K2_RIGHT` or `K2_BOTH`, the default |
+| OPL3 | `opl_side(voice, K2_LEFT)`, the same |
+| MIDI | `midi_control(channel, 10, value)`: 0 left, 64 middle, 127 right |
+
+A VGM song sets the OPL3's sides itself. `examples/stereo` tries every chip and side.
+
 ## Line interrupt
 
 `line_write()`, `line_end()` and `lines_show()`, as in k2lib, but the list and its data can

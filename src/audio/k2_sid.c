@@ -28,9 +28,15 @@ void sid_pulse(char voice, unsigned width)
 	sid_voice_write(voice, 3, (char)(width >> 8) & 15);
 }
 
+void sid_stereo(bool on)
+{
+	k2_sys1(SID_STEREO, on);
+}
+
 void init_sid(void)
 {
 	k2_codec_open();
+	sid_stereo(true);
 	for (char chip = 0; chip < 2; chip++)
 	{
 		for (char i = 0; i < 24; i++)

@@ -108,6 +108,12 @@ void k2_codec_open(void)
 		;
 }
 
+void k2_sys1(char bit, bool on)
+{
+	char	now = far_peek(SYS1);
+	far_poke(SYS1, on ? now | bit : now & ~bit);
+}
+
 void k2_reset(void)
 {
 	far_poke(VKY_MEMTEXT, 0);       // these two outlive a reset

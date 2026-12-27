@@ -9,6 +9,9 @@
 #define OPL_NEW		0x105           // 1: OPL3, 0: act as an OPL2
 
 static char		opl_key[18];        // last value of each voice's $B0 register
+static char		opl_feedback[18];   // and of $C0, without the sides
+static char		opl_sides[18];      // K2Side
+static bool		opl_split;          // false: mono
 
 void opl_write(unsigned reg, char value)
 {
@@ -50,6 +53,27 @@ static unsigned opl_base(char voice)
 	return voice < 9 ? voice : 0x100 - 9 + voice;
 }
 
+static void opl_place(char voice)       // bit 4 of $C0 is left, bit 5 right
+{
+	opl_write(opl_base(voice) + 0xc0, opl_feedback[voice] | (opl_split ? opl_sides[voice] : K2_BOTH) << 4);
+}
+
+void opl_side(char voice, K2Side side)
+{
+	if (voice < 18)
+	{
+		opl_sides[voice] = side;
+		opl_place(voice);
+	}
+}
+
+void opl_stereo(bool on)
+{
+	opl_split = on;
+	for (char i = 0; i < 18; i++)
+		opl_place(i);
+}
+
 void opl_voice(char voice, const K2OplVoice * sound)
 {
 	if (voice >= 18)
@@ -65,7 +89,8 @@ void opl_voice(char voice, const K2OplVoice * sound)
 		opl_write(reg, sound->modulator[i]);
 		opl_write(reg + 3, sound->carrier[i]);
 	}
-	opl_write(base + 0xc0, (sound->feedback & 15) | 0x30);      // both speakers
+	opl_feedback[voice] = sound->feedback & 15;
+	opl_place(voice);
 }
 
 void init_opl(void)
@@ -76,8 +101,12 @@ void init_opl(void)
 
 	k2_codec_open();
 	opl_quiet();
+	opl_split = true;
 	for (char i = 0; i < 18; i++)
+	{
+		opl_sides[i] = K2_BOTH;
 		opl_voice(i, &piano);
+	}
 }
 
 void opl_pitch(char voice, unsigned hz)

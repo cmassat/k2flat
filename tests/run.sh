@@ -122,7 +122,7 @@ sounds() {  # -O?
     sp= sr=0
     for f in $out/mp3stop.c $out/midi.c tests/opltest.c tests/psgtest.c examples/mp3/mp3.c examples/sid/sid.c \
         examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c \
-        tests/linetest.c tests/linemp3.c examples/crowd/crowd.c $out/crowd0.c $out/crowd1.c $out/crowd2.c $out/crowd3.c \
+        tests/linetest.c tests/linemp3.c tests/stereotest.c examples/stereo/stereo.c examples/crowd/crowd.c $out/crowd0.c $out/crowd1.c $out/crowd2.c $out/crowd3.c \
         examples/world/world.c; do
         o=$out/$(basename $f .c); mkdir -p $o     # its own folder, to build at the same time
         { K2_OUT=$PWD/$o ./build.sh $opt $f >$o.log 2>&1 || { cat $o.log; false; }; } & sp="$sp $!"
@@ -140,8 +140,11 @@ sounds() {  # -O?
     { ! python3 tests/run_emu.py $out/crowd3/crowd3.pgz --quiet --steps 50001 --frames 75 --beam 70 >/dev/null ||
         { echo 'FAIL missing sprites were not noticed'; false; }; } & sp="$sp $!"
     play linemp3 --sd $c/card.img --frames 400 --sound $c/K2TEST.MP3 --expect 'mp3 error 0' --expect 'LINEMP3 DONE'
-    play sid --frames 900 --expect 'SID DONE' --io 140e=3f --io 140f=2d --io 1412=40 \
+    play sid --frames 900 --expect 'SID DONE' --io 16a1=48 --io 140e=3f --io 140f=2d --io 1412=40 \
         --io 1504=20 --io 1418=0f --io 1518=0f
+    play stereotest --frames 60 --expect 'STEREOTEST DONE' --io 16a1=4c --opl 1c2=15 --opl 1c8=26 --opl 0c0=36
+    play stereo --frames 200 --input 40:key:59:1,43:key:59:0,60:key:17:1,63:key:17:0,150:key:63:1 \
+        --expect 'PSG   SILENCE  STEREO' --expect 'STEREO DONE' --io 1600=9f --io 1610=9f
     play psgtest --frames 700 --expect 'PSGTEST DONE' \
         --psg 440@30,660@30,880@30,1760@30,988@4,1319@6,1319@6,1319@6,1319@6,988@4
     play opltest --frames 900 --sd $c/card.img --vgm $c/TEST.VGM --expect 'OPLTEST DONE' \

@@ -11,4 +11,13 @@ spec = importlib.util.spec_from_file_location('k2lib_run_emu', path)
 emu = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(emu)
 emu.check_wrap = lambda cpu, m: None
+
+
+class Bus(emu.Bus):
+    def __init__(self):
+        super().__init__()
+        self.io[0x16A1] = 0x40      # as on a K2: SID stereo is off until init_sid()
+
+
+emu.Bus = Bus
 raise SystemExit(emu.main())
