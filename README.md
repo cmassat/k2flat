@@ -270,6 +270,24 @@ HL-L2460DW. Wrong passwords and unknown networks were tested in emulation only.
 
 ## A big program
 
+`examples/newyear` is a tech demo with no files, from an idea by NormanY (see its `demo.txt`):
+
+1. Text effects: letters that fly, colour bars, and a scroller with its reflection.
+2. 192 sprites from the hardware's 128, in a swarm that changes its figure.
+3. The Amiga's Boing ball. Its picture never changes: 16 palette colours turn it.
+4. Shaded solids on two bitmaps in turn, with a ring of balls, and a K2 made of 110 sprites.
+5. The last ten seconds of 2026, a ball of mirrors that comes down its tower, and a sign
+   that turns to 2027. Line interrupt, two tile maps, a crowd of sprites, palette changes
+   and four sound chips run together.
+
+SPACE goes on to the next scene, STOP ends it and shows how many pictures each scene made. On
+a K2 (2026-12-28) the text and the Boing ball ran at 60 pictures a second, the solids and all 192
+sprites at about 30. The busiest loops are in assembly, in `fill.s`:
+
+```sh
+./build.sh examples/newyear/newyear.c examples/newyear/fill.s
+```
+
 `examples/world` is a game, Isles, that needs flat memory: a world of 512 x 512 tiles in one
 256 KB block, with 7,500 gems and drones in it, all read through ordinary pointers. It
 scrolls in every direction at 60 frames a second. It makes everything itself and needs no

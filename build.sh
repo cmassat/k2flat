@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# Build a flat C program for the K2:  ./build.sh [-O0|-O1|-O2] program.c [more.c ...]
+# Build a flat C program for the K2:  ./build.sh [-O0|-O1|-O2] program.c [more.c more.s ...]
 # Output: build/NAME.pgz, and NAME.map with every address (or in $K2_OUT).
 # Needs 64tass, and Calypsi: $CALYPSI is its folder, else ../toolchains, else the PATH.
 # K2_HEAP=BYTES changes the room for malloc (32768). K2_PRINTF=float adds %f and %lld
@@ -21,6 +21,7 @@ command -v cc65816 >/dev/null || { echo "Calypsi not found: set CALYPSI to its f
 
 model='--code-model large --data-model huge'
 cc() { cc65816 $model "$opt" --speed --char-is-unsigned -I "$root/include" -I "$root/src" -o "$2" "$1"; }
+make() { case "$1" in *.s) as65816 $model -o "$2" "$1" ;; *) cc "$1" "$2" ;; esac; }
 
 python3 "$root/tools/checksrc.py" "$@" "$root"/src/*.c "$root"/src/*/*.c
 64tass -q -Wall -Wno-portable -b --list="$out/k2drv.lst" -o "$obj/k2drv.bin" "$root/src/k2drv.asm"
@@ -35,8 +36,8 @@ as65816 $model -o "$obj/k2filebin.o" "$obj/k2filebin.s"
 as65816 $model -o "$obj/k2mp3bin.o" "$obj/k2mp3bin.s"
 objects="$obj/glue.o $obj/crowd.o $obj/k2filebin.o $obj/k2mp3bin.o" pids= n=0
 for f in "$@" "$root"/src/*.c "$root"/src/*/*.c; do     # all at once
-    n=$((n + 1)); o=$obj/$n-$(basename "$f" .c).o
-    rm -f "$o"; cc "$f" "$o" & pids="$pids $!"
+    n=$((n + 1)); o=$obj/$n-$(basename "${f%.*}").o
+    rm -f "$o"; make "$f" "$o" & pids="$pids $!"
     objects="$objects $o"
 done
 for p in $pids; do wait "$p" || exit 1; done

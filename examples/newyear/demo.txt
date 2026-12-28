@@ -1,0 +1,41 @@
+HAPPY NEW YEAR
+==============
+
+A k2flat demo for the Wildbits / Foenix F256K2.
+
+Thanks to NormanY for the idea of creating a New Year's demo!
+
+Elders
+
+  agurtovoy
+  Stefany
+  gadget
+  xDraconian
+  econtrerasd
+  sduensin
+  Micah
+  JFed
+  EMwhite
+  R Taylor
+  Mu0n
+  wf2
+  Matthias (cibee)
+  sprysloth
+
+Honorable mentions
+
+  Minstrel Dragon
+  jbaker8935
+  Standard-Anybody
+  Tony 3068
+
+The scenes:
+
+  1. Text effects      letters that fly, colour bars, a scroller and its reflection, and the names
+  2. Multiplexing      192 sprites, where the hardware has 128
+  3. The Boing Ball    the Amiga classic of 1984: its spin is only palette changes
+  4. 3D animation      shaded solids with a ring of balls, and a K2 made of balls
+  5. The countdown     the last ten seconds of 2026, and the party
+
+SPACE goes on to the next scene. After midnight it starts the demo again.
+STOP ends it.

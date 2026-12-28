@@ -123,8 +123,9 @@ sounds() {  # -O?
     for f in $out/mp3stop.c $out/midi.c tests/opltest.c tests/psgtest.c examples/mp3/mp3.c examples/sid/sid.c \
         examples/opl/opl.c examples/vgm/vgm.c examples/piano/piano.c examples/music/music.c examples/game/game.c \
         tests/linetest.c tests/linemp3.c tests/stereotest.c examples/stereo/stereo.c examples/crowd/crowd.c $out/crowd0.c $out/crowd1.c $out/crowd2.c $out/crowd3.c \
-        examples/world/world.c; do
+        examples/world/world.c examples/newyear/newyear.c; do
         o=$out/$(basename $f .c); mkdir -p $o     # its own folder, to build at the same time
+        [ $f != examples/newyear/newyear.c ] || f="$f examples/newyear/fill.s"
         { K2_OUT=$PWD/$o ./build.sh $opt $f >$o.log 2>&1 || { cat $o.log; false; }; } & sp="$sp $!"
     done
     for q in $sp; do wait $q || sr=1; done
@@ -171,6 +172,9 @@ sounds() {  # -O?
     # --beam: it leaves by a reset, not in text mode.
     [ "$opt" != -O2 ] || play world --steps 50001 --frames 1800 --beam 1 --expect 'BEACONS 0  FRAMES 1' --expect 'LATE 0 ' \
         --input 1500:key:60:1,1504:key:60:0,1512:key:65:1,1512:key:7:1,1514:key:60:1,1630:key:60:0,1640:key:63:1,1648:key:63:0,1720:key:63:1
+    # SPACE through the four scenes, then past midnight. Too slow to emulate at -O0.
+    [ "$opt" != -O2 ] || play newyear --steps 60001 --frames 1900 --expect 'NEW YEAR DONE' --expect 'SCENE 4: ' --reject ': 0 PICT' --io 16a1=4c \
+        --input 800:key:60:1,808:key:60:0,880:key:60:1,888:key:60:0,960:key:60:1,968:key:60:0,1060:key:60:1,1068:key:60:0,1800:key:63:1
     play game --frames 500 --sd $c/card.img --sound $c/K2TEST.MP3 \
         --expect 'TIME UP' --expect 'MUSIC: YES' --expect 'WORST: 1'
     for q in $sp; do wait $q || sr=1; done
