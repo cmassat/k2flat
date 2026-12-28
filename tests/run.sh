@@ -201,6 +201,23 @@ demos() {   # -O?
     return $dr
 }
 
+# k2lib's made-up WizFi360. P prints, any key, then L leaves the network.
+wifi() {    # -O?
+    opt=$1 out=build/test$1-wifi; mkdir -p $out/t $out/p
+    K2_OUT=$PWD/$out/t ./build.sh $opt tests/wifitest.c >$out/t.log 2>&1 || { cat $out/t.log; return 1; }
+    K2_OUT=$PWD/$out/p ./build.sh $opt examples/printer/printer.c >$out/p.log 2>&1 || { cat $out/p.log; return 1; }
+    wr=0
+    emu $out/t/wifitest.pgz --steps 9001 --frames 5000 --wifi $out/sent.bin --expect 'WIFITEST PASSED' & w1=$!
+    emu $out/t/wifitest.pgz --steps 9001 --frames 2500 --expect 'NO MODULE: ERROR 5' & w2=$!
+    emu $out/p/printer.pgz --steps 25001 --frames 1750 --wifi $out/page.bin --expect DONE \
+        --input 200:key:41:1,203:key:41:0,1640:key:41:1,1643:key:41:0,1700:key:42:1,1703:key:42:0 & w3=$!
+    for q in $w1 $w2 $w3; do wait $q || wr=1; done
+    python3 -c "import sys; sys.exit(open('$out/sent.bin', 'rb').read() != bytes(i * 7 & 255 for i in range(70000)))" ||
+        { echo "[FAIL] wifitest: other bytes arrived"; wr=1; }
+    python3 $k2lib/tests/checkpage.py $out/page.bin $out/page.png || wr=1
+    return $wr
+}
+
 pids=
 for opt in ${1:--O0 -O2}; do
     one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
@@ -213,6 +230,7 @@ for opt in ${1:--O0 -O2}; do
     inputs $opt & pids="$pids $!"
     sounds $opt & pids="$pids $!"
     demos $opt & pids="$pids $!"
+    wifi $opt & pids="$pids $!"
 done
 bad=0
 for p in $pids; do wait $p || bad=1; done

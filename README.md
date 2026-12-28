@@ -43,6 +43,7 @@ tests/run.sh                                # all tests, in k2lib's emulator (-O
 | SD card: files, folders, writing, pictures | |
 | Keyboards, mouse, joysticks | |
 | MP3 and WAV, PSG, SID, MIDI, OPL3, VGM songs | |
+| Wi-Fi and TCP, for a WizFi360 module | |
 
 `init_native_mode()` and `init_flat_mem()` do nothing: both are on before `main()`.
 
@@ -120,6 +121,21 @@ A VGM song sets the OPL3's sides itself. `examples/stereo` tries every chip and 
 `line_write()`, `line_end()` and `lines_show()`, as in k2lib, but the list and its data can
 be in any bank. Both are read while the screen is drawn, so keep them `static` or in
 `sram_alloc` memory.
+
+## Wi-Fi and printing
+
+The same calls as k2lib: `init_wifi()`, `wifi_join()`, `wifi_leave()`, `wifi_reset()`, `tcp_open()`,
+`tcp_send()`, `tcp_close()`. Its README explains them. Here `tcp_send` takes any length, from
+anywhere in memory:
+
+```c
+if (init_wifi() && wifi_address(ip, 10) && tcp_open("192.168.1.100", 9100))
+	tcp_send(document, 200000ul);           // from sram_alloc
+```
+
+`examples/printer` is a menu to join and leave networks. It prints a page with text and a
+picture on a printer that knows PCL and listens on port 9100. Printing, joining,
+leaving and resetting all worked on a K2 (2026-12-28).
 
 ## A big program
 
