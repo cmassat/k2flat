@@ -75,10 +75,13 @@ files() {   # -O?: build one after the other, then run them all at once
 # Keys, PS/2 bytes and mouse reports, at given frames. The scripts are k2lib's.
 inputs() {  # -O?
     opt=$1 out=build/test$1-input; mkdir -p $out
-    for f in examples/input/input.c examples/files/files.c tests/mousetest.c; do
+    for f in examples/input/input.c examples/files/files.c tests/mousetest.c tests/mousejump.c; do
         K2_OUT=$PWD/$out ./build.sh $opt $f >$out.log 2>&1 || { cat $out.log; return 1; }
     done
     ip= ir=0
+    python3 $k2lib/tests/mousestream.py $out/stream.bin      # bytes at any moment, as from a real mouse
+    emu $out/mousejump.pgz --steps 25001 --frames 1100 --mouse 0 --mouse-stream 60:$out/stream.bin \
+        --expect 'JUMPS 0  LET GO 0  AT 200 100' & ip="$ip $!"
     emu $out/input.pgz --steps 25001 --frames 360 --input "$(cat $k2lib/tests/input.txt)" \
         --expect 'KEYS LEFT: 0' --expect 'KEY CODE: 134' \
         --expect "aA!\":Q2q3wa4zse5rd6cftx7yg8bhuv9ij0mkon-pl.;[,=]'/12 QWD" & ip="$ip $!"
@@ -157,7 +160,7 @@ sounds() {  # -O?
     play vgm --frames 700 --sd $c/card.img --input 60:key:59:1,63:key:59:0 --reject LOADING --voices 0-8
     play vgm --frames 700 --sd $c/card.img --input 60:key:8:1,63:key:8:0 --reject LOADING --voices 9-17
     play piano --frames 300 --mouse 0 --psg 262@10,277@10 \
-        --input 200:mouse:25:1,200:mouse:0:1,200:mouse:0:1,210:mouse:9:1,210:mouse:16:1,210:mouse:0:1,220:mouse:8:1,220:mouse:0:1,220:mouse:0:1,240:key:63:1
+        --input 200:mouse:24:1,200:mouse:128:1,200:mouse:0:1,200:mouse:24:1,200:mouse:128:1,200:mouse:0:1,200:mouse:9:1,200:mouse:0:1,200:mouse:0:1,210:mouse:9:1,210:mouse:16:1,210:mouse:0:1,220:mouse:8:1,220:mouse:0:1,220:mouse:0:1,240:key:63:1
     play music --frames 300 --input 30:key:60:1,33:key:60:0 --expect 'ALL 3 TONE VOICES' \
         --psg 262@18,294@18,330@18,349@18,392@18,440@18,494@18,523@18
     play music --frames 120 --expect SAW --expect 'SPEAKER  RIGHT' --io 1500=fd --io 1501=11 --io 1504=21 --io 1401=00 \
