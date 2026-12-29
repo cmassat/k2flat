@@ -222,6 +222,23 @@ wifi() {    # -O?
     return $wr
 }
 
+# Made-up printers that know IPP, one PART of the test at a time.
+ipp() {     # -O?
+    opt=$1 out=build/test$1-ipp; mkdir -p $out; ir=0 ipids=
+    for part in 1 2 3; do (
+        mkdir -p $out/$part
+        { echo "#define PART $part"; cat tests/ipptest.c; } >$out/$part/ipp$part.c
+        K2_OUT=$PWD/$out/$part ./build.sh $opt $out/$part/ipp$part.c >$out/$part.log 2>&1 || { cat $out/$part.log; exit 1; }
+        python3 tests/run_emu.py $out/$part/ipp$part.pgz --quiet --steps 6001 --frames 5000 \
+            --wifi $out/$part.bin --expect 'IPPTEST PASSED' --reject 'BAD ' &&
+            python3 $k2lib/tests/checkipp.py $out/$part.bin $out/page$part $part
+        ) & ipids="$ipids $!"
+    done
+    K2_OUT=$PWD/$out/demo ./build.sh $opt examples/ipp/ipp.c >$out/demo.log 2>&1 || { cat $out/demo.log; ir=1; }
+    for q in $ipids; do wait $q || ir=1; done
+    return $ir
+}
+
 pids=
 for opt in ${1:--O0 -O2}; do
     one $opt hello 130 '$D6A7: $11' & pids="$pids $!"
@@ -235,6 +252,7 @@ for opt in ${1:--O0 -O2}; do
     sounds $opt & pids="$pids $!"
     demos $opt & pids="$pids $!"
     wifi $opt & pids="$pids $!"
+    ipp $opt & pids="$pids $!"
 done
 bad=0
 for p in $pids; do wait $p || bad=1; done

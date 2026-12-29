@@ -5,6 +5,8 @@
 #include <k2.h>
 #include <stdarg.h>
 
+#define __noinline                  // for files shared with k2lib: oscar64 has it
+
 // Arguments for the driver and the SD card module, in bank 0. Volatile: the compiler
 // does not see them being read. The functions that use them are in glue.s.
 #define ARG8(n)		(*(volatile unsigned char *)(0x0000e0ul + (n)))
