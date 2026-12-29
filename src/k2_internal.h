@@ -48,6 +48,9 @@ void k2_mouse_place(int x, int y);
 // k2.c, for sound. The OPL3 needs 2.2 us between writes and the MIDI synth 3.5; an inline
 // far_poke is quicker than that, so every write to a sound chip is a driver call.
 void k2_chip_write(far_t at, char value);
+// k2_wifi.c: "TCP" or "UDP". The tcp_ calls work on both; one tcp_send() is one packet.
+bool k2_net_open(const char * kind, const char * host, unsigned port);
+
 void k2_codec_open(void);           // hear every sound source
 #define SYS1		0xf016a1ul
 #define SID_STEREO	0x08            // both are off after power-on: left and right mixed

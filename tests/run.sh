@@ -237,6 +237,10 @@ ipp() {     # -O?
             python3 $k2lib/tests/checkipp.py $out/$part.bin $out/page$part $part
         ) & ipids="$ipids $!"
     done
+    K2_OUT=$PWD/$out/find ./build.sh $opt tests/findtest.c >$out/find.log 2>&1 || { cat $out/find.log; ir=1; }
+    python3 tests/run_emu.py $out/find/findtest.pgz --quiet --steps 9001 --frames 2500 --wifi $out/find.bin --expect 'FOUND 3 IN' --expect 'Inky Colour 5100 [A1], 192.168.1.101, COLOUR' \
+        --expect 'Grey Laser, 192.168.1.102, GREY' --expect 'Caf?, 192.168.1.110:8631, GREY' \
+        --expect 'ONLY 1: Inky' --expect 'OPEN: 0' --expect 'FINDTEST DONE' || ir=1
     K2_OUT=$PWD/$out/demo ./build.sh $opt examples/ipp/ipp.c >$out/demo.log 2>&1 || { cat $out/demo.log; ir=1; }
     for q in $ipids; do wait $q || ir=1; done
     return $ir
