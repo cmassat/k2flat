@@ -12,7 +12,8 @@ static const unsigned	bass_hz[12] = {65, 69, 73, 78, 82, 87, 92, 98, 104, 110, 1
 
 static void start_sound(void)
 {
-	static const K2OplVoice	bell = {{0x07, 0x14, 0xf3, 0x32, 0}, {0x02, 0x04, 0xf2, 0x23, 0}, 0};
+	// Soft and round: a higher first multiplier, or a lower level after it, hurts the ears
+	static const K2OplVoice	bell = {{0x04, 0x26, 0xf4, 0x34, 0}, {0x01, 0x0c, 0xd3, 0x34, 0}, 0};
 
 	init_psg();
 	init_sid();
@@ -214,7 +215,7 @@ static void groove(char frames)
 			char	note = h[0] - 48 + bell[(at >> 1) & 7];
 			if (bell[(at >> 1) & 7] == 16)
 				note += h[1] - 4;               // the third is minor in the first chord
-			opl_note((at >> 1) % 6, bass_hz[note % 12] << (3 + note / 12));
+			opl_note((at >> 1) % 6, bass_hz[note % 12] << (2 + note / 12));      // 260 to 1050 Hz
 			midi_note(9, 42, 50);               // hi-hat
 		}
 		if ((at & 3) != 1)
